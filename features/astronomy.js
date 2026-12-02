@@ -1,5 +1,6 @@
 // -- ASTRONOMY & DAY CYCLES --
-import { calculateCelestialSky, projectToSkyDome } from "./celestial.js";
+import * as Astronomy from "astronomy-engine";
+import { calculateCelestialSky, projectToSkyDome, getMoonPhaseDetails } from "./celestial.js";
 import { detectLocale, translateDOM, refreshExternalTranslation, translateText, t } from "../modules/i18n.js";
 
 function updateAstronomyWidget(weather, _hourIndex) {
@@ -551,13 +552,34 @@ function updateCelestialBodies(currentTime) {
   }
 
 function _renderMoonPhase(currentTime) {
-    const moon = WeatherService.getMoonPhase(currentTime);
-    this.$.moonPhaseLabel.textContent = moon.label;
-    this.$.moonPhasePercent.textContent = `${Math.round(moon.phase * 100)}%`;
-    this.$.moonPhaseDesc.textContent = `${moon.icon} Phase fraction: ${moon.phase.toFixed(2)}`;
+    let phaseCycle = 0;
+    let illumPercent = 0;
+    let label = "";
+    let icon = "";
+
+    try {
+      const date = currentTime instanceof Date && !isNaN(currentTime) ? currentTime : new Date();
+      const phaseDeg = Astronomy.MoonPhase(date);
+      const illum = Astronomy.Illumination(Astronomy.Body.Moon, date);
+      const details = getMoonPhaseDetails(phaseDeg);
+      phaseCycle = ((phaseDeg % 360) + 360) % 360 / 360;
+      illumPercent = Math.round(illum.phase_fraction * 100);
+      label = details.name;
+      icon = details.icon;
+    } catch {
+      const moon = WeatherService.getMoonPhase(currentTime);
+      phaseCycle = moon.phase;
+      illumPercent = Math.round(((1 - Math.cos(2 * Math.PI * moon.phase)) / 2) * 100);
+      label = moon.label;
+      icon = moon.icon;
+    }
+
+    this.$.moonPhaseLabel.textContent = label;
+    this.$.moonPhasePercent.textContent = `${illumPercent}%`;
+    this.$.moonPhaseDesc.textContent = `${icon} Phase fraction: ${phaseCycle.toFixed(2)}`;
 
     // Draw custom SVG moon shadowing
-    this.$.moonLitPath.setAttribute("d", this.getMoonSvgPath(moon.phase));
+    this.$.moonLitPath.setAttribute("d", this.getMoonSvgPath(phaseCycle));
   }
 
 function getMoonSvgPath(p, cx = 20, cy = 20, r = 18) {

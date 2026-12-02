@@ -148,15 +148,26 @@ export function crossfadeBasemap(app, targetGroup, token) {
   const layers = app.map.getLayers();
   const previous = app._currentBasemapGroup;
 
-  // Fade out the old group and fade in the new one simultaneously.
-  if (previous && typeof previous.getLayers === "function") {
-    previous.getLayers().forEach((l) => {
-      if (isStagedPendingLayer(l)) return;
-      if (typeof l.setOpacity === "function") {
-        l.setOpacity(1);
-        l.animate?.({ opacity: 0, duration: CROSSFADE_MS });
+  // Place targetGroup directly ABOVE previous so the new basemap renders on top
+  // of the previous one instead of fading previous out to an empty canvas.
+  if (previous && previous !== targetGroup) {
+    const arr = layers.getArray();
+    const prevIdx = arr.indexOf(previous);
+    if (prevIdx !== -1) {
+      while (arr.includes(targetGroup)) {
+        layers.remove(targetGroup);
       }
-    });
+      const nextPrevIdx = layers.getArray().indexOf(previous);
+      layers.insertAt(nextPrevIdx + 1, targetGroup);
+    }
+    if (typeof previous.getLayers === "function") {
+      previous.getLayers().forEach((l) => {
+        if (isStagedPendingLayer(l)) return;
+        if (typeof l.setOpacity === "function") {
+          l.setOpacity(1);
+        }
+      });
+    }
   }
   if (typeof targetGroup.getLayers === "function") {
     targetGroup.getLayers().forEach((l) => {
@@ -359,6 +370,12 @@ export function prewarmBasemaps(
 ) {
   if (!app || !app.map || !app._basemapCache) return;
   if (!force && app._initialMapReady === false) return;
+  // Never compete with active viewport tiles while the active map is still loading.
+  const queue = app.map.tileQueue_;
+  if (!force && queue && typeof queue.getTilesLoading === "function" && queue.getTilesLoading() > 0) {
+    scheduleBasemapPrewarm(app, 2000);
+    return;
+  }
   // Prewarming spends the user's data before they ask for it.
   if (!shouldPrewarm(typeof navigator !== "undefined" ? navigator.connection : null)) return;
 

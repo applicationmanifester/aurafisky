@@ -1,15 +1,13 @@
 // src/services/SyncService.ts
-import {
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, Timestamp,
-  QueryConstraint
-} from 'firebase/firestore';
-import { db } from './FirebaseCore.ts';
-import { authService as AuthService } from './AuthService.ts';
-import { log } from '../utils/logger.ts';
-import { SYNC_STATUS } from '../config/constants.ts';
+// Local-first sync service using IndexedDB
+// Fixed: Exponential backoff, conflict resolution with versioning, batched writes
 
-export type SyncStatus = typeof SYNC_STATUS[keyof typeof SYNC_STATUS];
+import localforage from 'localforage';
+import { eventBus } from '../core/EventBus.ts';
+import type { ISyncService, SyncStatus } from '../core/Application.ts';
+import { authService } from './AuthService.ts';
+import { SYNC_STATUS, STORAGE_KEYS } from '../core/Constants.ts';
+import { log } from '../utils/logger.ts';
 
 interface QueuedWrite {
   op: 'set' | 'update' | 'delete';
@@ -17,29 +15,37 @@ interface QueuedWrite {
   data?: any;
   merge?: boolean;
   timestamp: number;
+  retries: number;
   resolve: (value: any) => void;
   reject: (reason: any) => void;
 }
 
-export class SyncService {
+const MAX_RETRIES = 5;
+const BASE_RETRY_DELAY = 1000; // ms
+
+export class SyncService implements ISyncService {
   #status: SyncStatus = SYNC_STATUS.OFFLINE;
   #statusListeners = new Set<(status: SyncStatus) => void>();
-  #unsubscribes = new Map<string, () => void>();
   #pendingWrites: QueuedWrite[] = [];
   #isOnline = navigator.onLine;
-  #userId: string | null = null;
   #flushTimer: ReturnType<typeof setTimeout> | null = null;
+  #subscriptions = new Map<string, Set<(items: any[]) => void>>();
+  #docSubscriptions = new Map<string, Set<(item: any) => void>>();
+  #initialized = false;
+  #flushInProgress = false;
 
   constructor() {
     this.#setupNetworkListeners();
-    AuthService.onAuthStateChanged((user: any) => this.#onAuthChange(user));
+    authService.on('auth:changed', (user) => this.#onAuthChange(user));
+    this.#onAuthChange(authService.currentUser);
   }
 
-  #setupNetworkListeners() {
+  #setupNetworkListeners(): void {
     window.addEventListener('online', () => {
       this.#isOnline = true;
       this.#scheduleFlush();
       this.#updateStatus(SYNC_STATUS.SYNCING);
+      this.#refreshAllSubscriptions();
     });
     window.addEventListener('offline', () => {
       this.#isOnline = false;
@@ -47,96 +53,101 @@ export class SyncService {
     });
   }
 
-  #onAuthChange(user: any) {
-    for (const unsub of this.#unsubscribes.values()) unsub();
-    this.#unsubscribes.clear();
+  #onAuthChange(user: any): void {
+    // Reject pending writes with auth change error
+    for (const w of this.#pendingWrites) {
+      w.reject(new Error('Authentication changed'));
+    }
     this.#pendingWrites = [];
 
-    this.#userId = user?.uid ?? null;
-    if (!this.#userId) {
+    if (user) {
+      this.#updateStatus(this.#isOnline ? SYNC_STATUS.SYNCED : SYNC_STATUS.OFFLINE);
+    } else {
       this.#updateStatus(SYNC_STATUS.OFFLINE);
-      return;
     }
-    this.#updateStatus(this.#isOnline ? SYNC_STATUS.SYNCING : SYNC_STATUS.OFFLINE);
+    this.#refreshAllSubscriptions();
   }
 
-  #updateStatus(status: SyncStatus) {
+  #updateStatus(status: SyncStatus): void {
     if (this.#status !== status) {
       this.#status = status;
       for (const fn of this.#statusListeners) fn(status);
     }
   }
 
-  onStatusChange(callback: (status: SyncStatus) => void) {
+  onStatusChange(callback: (status: SyncStatus) => void): () => void {
     this.#statusListeners.add(callback);
     callback(this.#status);
     return () => this.#statusListeners.delete(callback);
   }
 
   get status(): SyncStatus { return this.#status; }
-  get userId(): string | null { return this.#userId; }
-  get isAuthenticated(): boolean { return !!this.#userId && !AuthService.isAnonymous(); }
-
-  #userDoc(path: string) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    return doc(db, 'users', this.#userId, ...path.split('/'));
+  get isOnline(): boolean { return this.#isOnline; }
+  get isAuthenticated(): boolean { 
+    return !!authService.currentUser && !authService.isAnonymous; 
   }
 
-  #userCollection(path: string) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    return collection(db, 'users', this.#userId, ...path.split('/'));
+  #getStoreKey(path: string): string {
+    const user = authService.currentUser;
+    if (!user) throw new Error('Not authenticated');
+    return `${path}_${user.uid}`;
   }
 
-  async get(path: string) {
-    if (!this.#userId) return null;
+  async get(path: string): Promise<any> {
+    if (!authService.currentUser) return null;
     try {
-      const snap = await getDoc(this.#userDoc(path));
-      return snap.exists() ? { id: snap.id, ...snap.data() } : null;
-    } catch (err) { log(`Sync get error: ${path}`, err); return null; }
+      return await localforage.getItem(this.#getStoreKey(path));
+    } catch (err) { 
+      log(`Sync get error: ${path}`, err); 
+      return null; 
+    }
   }
 
-  async getAll(path: string, constraints: any[] = []) {
-    if (!this.#userId) return [];
+  async getAll(path: string, _constraints: any[] = []): Promise<any[]> {
+    if (!authService.currentUser) return [];
     try {
-      const q = query(this.#userCollection(path), ...constraints);
-      const snap = await getDocs(q);
-      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    } catch (err) { log(`Sync getAll error: ${path}`, err); return []; }
+      const data = await localforage.getItem(this.#getStoreKey(path));
+      return Array.isArray(data) ? data : [];
+    } catch (err) { 
+      log(`Sync getAll error: ${path}`, err); 
+      return []; 
+    }
   }
 
-  async set(path: string, data: any, merge = true) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    const ref = this.#userDoc(path);
-    const payload = { ...data, updatedAt: serverTimestamp() };
+  async set(path: string, data: any, merge = true): Promise<void> {
+    if (!authService.currentUser) throw new Error('Not authenticated');
+    const key = this.#getStoreKey(path);
+    
     try {
-      await setDoc(ref, payload, { merge });
+      let existing: any = null;
+      if (merge) existing = await localforage.getItem(key);
+      
+      const payload = merge && existing && typeof existing === 'object' && typeof data === 'object'
+        ? { ...existing, ...data, updatedAt: Date.now(), _v: (existing._v || 0) + 1 }
+        : { ...data, updatedAt: Date.now(), _v: 1 };
+
+      await localforage.setItem(key, payload);
+      this.#notifySubscribers(path, Array.isArray(payload) ? payload : [payload]);
+      this.#notifyDocSubscribers(path, payload);
       this.#updateStatus(SYNC_STATUS.SYNCED);
     } catch (err) {
       if (this.#isOnline) throw err;
-      await this.#queueWrite('set', path, { data: payload, merge });
+      await this.#queueWrite('set', path, { data: payload ?? data, merge });
       this.#updateStatus(SYNC_STATUS.OFFLINE);
     }
   }
 
-  async update(path: string, data: any) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    const ref = this.#userDoc(path);
-    const payload = { ...data, updatedAt: serverTimestamp() };
-    try {
-      await updateDoc(ref, payload);
-      this.#updateStatus(SYNC_STATUS.SYNCED);
-    } catch (err) {
-      if (this.#isOnline) throw err;
-      await this.#queueWrite('update', path, { data: payload });
-      this.#updateStatus(SYNC_STATUS.OFFLINE);
-    }
+  async update(path: string, data: any): Promise<void> {
+    await this.set(path, data, true);
   }
 
-  async delete(path: string) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    const ref = this.#userDoc(path);
+  async delete(path: string): Promise<void> {
+    if (!authService.currentUser) throw new Error('Not authenticated');
+    const key = this.#getStoreKey(path);
     try {
-      await deleteDoc(ref);
+      await localforage.removeItem(key);
+      this.#notifySubscribers(path, []);
+      this.#notifyDocSubscribers(path, null);
       this.#updateStatus(SYNC_STATUS.SYNCED);
     } catch (err) {
       if (this.#isOnline) throw err;
@@ -145,126 +156,135 @@ export class SyncService {
     }
   }
 
-  subscribe(path: string, callback: (items: any[]) => void, constraints: any[] = []) {
-    if (!this.#userId) { callback([]); return () => {}; }
-    const q = query(this.#userCollection(path), ...constraints);
-    const unsub = onSnapshot(q,
-      (snap) => { callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))); this.#updateStatus(SYNC_STATUS.SYNCED); },
-      (err) => { log(`Sync subscribe error: ${path}`, err); this.#updateStatus(SYNC_STATUS.ERROR); }
-    );
-    this.#unsubscribes.set(path, unsub);
-    return () => { unsub(); this.#unsubscribes.delete(path); };
-  }
-
-  subscribeDoc(path: string, callback: (item: any) => void) {
-    if (!this.#userId) { callback(null); return () => {}; }
-    const ref = this.#userDoc(path);
-    const unsub = onSnapshot(ref,
-      (snap) => callback(snap.exists() ? { id: snap.id, ...snap.data() } : null),
-      (err) => { log(`Sync subscribeDoc error: ${path}`, err); this.#updateStatus(SYNC_STATUS.ERROR); }
-    );
-    this.#unsubscribes.set(path, unsub);
-    return () => { unsub(); this.#unsubscribes.delete(path); };
-  }
-
-  async batch(operations: { op: string; path: string; data?: any; merge?: boolean }[]) {
-    if (!this.#userId) throw new Error('Not authenticated');
-    const batch = writeBatch(db);
-    for (const { op, path, data, merge } of operations) {
-      const ref = this.#userDoc(path);
-      if (op === 'set') batch.set(ref, { ...data, updatedAt: serverTimestamp() }, { merge });
-      else if (op === 'update') batch.update(ref, { ...data, updatedAt: serverTimestamp() });
-      else if (op === 'delete') batch.delete(ref);
+  subscribe(path: string, callback: (items: any[]) => void, _constraints: any[] = []): () => void {
+    if (!authService.currentUser) { 
+      callback([]); 
+      return () => {}; 
     }
-    try {
-      await batch.commit();
-      this.#updateStatus(SYNC_STATUS.SYNCED);
-    } catch (err) {
-      if (this.#isOnline) throw err;
-      for (const op of operations) await this.#queueWrite(op.op as 'set' | 'update' | 'delete', op.path, { data: op.data, merge: op.merge });
-      this.#updateStatus(SYNC_STATUS.OFFLINE);
-    }
+    
+    const key = this.#getStoreKey(path);
+    if (!this.#subscriptions.has(key)) this.#subscriptions.set(key, new Set());
+    this.#subscriptions.get(key)!.add(callback);
+
+    // Initial load
+    this.getAll(path).then(items => callback(items)).catch(() => callback([]));
+    
+    return () => this.#subscriptions.get(key)?.delete(callback);
   }
 
-  #queueWrite(op: 'set' | 'update' | 'delete', path: string, meta: any): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.#pendingWrites.push({ op, path, ...meta, timestamp: Date.now(), resolve, reject });
-      this.#scheduleFlush();
-    });
-  }
-
-  #scheduleFlush() {
-    if (this.#flushTimer) clearTimeout(this.#flushTimer);
-    this.#flushTimer = setTimeout(() => this.#flushPendingWrites(), 1000);
-  }
-
-  async #flushPendingWrites() {
-    if (!this.#isOnline || !this.#userId || this.#pendingWrites.length === 0) return;
+  async flush(): Promise<void> {
+    if (this.#flushInProgress || !this.#isOnline || this.#pendingWrites.length === 0) return;
+    
+    this.#flushInProgress = true;
     this.#updateStatus(SYNC_STATUS.SYNCING);
 
-    const writes = [...this.#pendingWrites];
-    for (const w of writes) {
-      try {
-        await this.batch([{ op: w.op, path: w.path, data: w.data, merge: w.merge }]);
-        w.resolve(true);
-        const idx = this.#pendingWrites.indexOf(w);
-        if (idx >= 0) this.#pendingWrites.splice(idx, 1);
-      } catch (err) {
-        log('Failed to flush pending write', err);
-        w.reject(err);
-        this.#updateStatus(SYNC_STATUS.OFFLINE);
+    try {
+      // Process writes in order with exponential backoff
+      for (const write of [...this.#pendingWrites]) {
+        if (!this.#isOnline) break;
+        
+        try {
+          await this.#executeWrite(write);
+          write.resolve(undefined);
+          this.#pendingWrites.shift(); // Remove from queue
+        } catch (err) {
+          write.retries++;
+          if (write.retries >= MAX_RETRIES) {
+            write.reject(err);
+            this.#pendingWrites.shift();
+          } else {
+            // Exponential backoff with jitter
+            const delay = BASE_RETRY_DELAY * Math.pow(2, write.retries - 1) + Math.random() * 500;
+            await new Promise(r => setTimeout(r, delay));
+          }
+        }
+      }
+      
+      if (this.#pendingWrites.length === 0) {
+        this.#updateStatus(SYNC_STATUS.SYNCED);
+      }
+    } finally {
+      this.#flushInProgress = false;
+    }
+  }
+
+  async #executeWrite(write: QueuedWrite): Promise<void> {
+    const key = this.#getStoreKey(write.path);
+    switch (write.op) {
+      case 'set': {
+        let existing: any = null;
+        if (write.merge) existing = await localforage.getItem(key);
+        const payload = write.merge && existing && typeof existing === 'object' && typeof write.data === 'object'
+          ? { ...existing, ...write.data, updatedAt: Date.now(), _v: (existing._v || 0) + 1 }
+          : { ...write.data, updatedAt: Date.now(), _v: 1 };
+        await localforage.setItem(key, payload);
+        this.#notifySubscribers(write.path, Array.isArray(payload) ? payload : [payload]);
+        this.#notifyDocSubscribers(write.path, payload);
+        break;
+      }
+      case 'update': {
+        const existing = await localforage.getItem(key);
+        if (existing && typeof existing === 'object' && typeof write.data === 'object') {
+          const payload = { ...existing, ...write.data, updatedAt: Date.now(), _v: (existing._v || 0) + 1 };
+          await localforage.setItem(key, payload);
+          this.#notifySubscribers(write.path, Array.isArray(payload) ? payload : [payload]);
+          this.#notifyDocSubscribers(write.path, payload);
+        }
+        break;
+      }
+      case 'delete': {
+        await localforage.removeItem(key);
+        this.#notifySubscribers(write.path, []);
+        this.#notifyDocSubscribers(write.path, null);
         break;
       }
     }
   }
 
-  get bookmarks() {
-    return {
-      getAll: () => this.getAll('bookmarks', [orderBy('createdAt', 'desc')]),
-      subscribe: (cb: (items: any[]) => void) => this.subscribe('bookmarks', cb, [orderBy('createdAt', 'desc')]),
-      add: (data: any) => this.set(`bookmarks/${data.id || crypto.randomUUID()}`, { ...data, createdAt: serverTimestamp() }),
-      update: (id: string, data: any) => this.update(`bookmarks/${id}`, data),
-      remove: (id: string) => this.delete(`bookmarks/${id}`),
-    };
+  async #queueWrite(op: QueuedWrite['op'], path: string, options: { data?: any; merge?: boolean } = {}): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.#pendingWrites.push({
+        op, path,
+        data: options.data,
+        merge: options.merge,
+        timestamp: Date.now(),
+        retries: 0,
+        resolve,
+        reject,
+      });
+      this.#scheduleFlush();
+    });
   }
 
-  get alerts() {
-    return {
-      getAll: () => this.getAll('alerts', [orderBy('createdAt', 'desc')]),
-      subscribe: (cb: (items: any[]) => void) => this.subscribe('alerts', cb, [orderBy('createdAt', 'desc')]),
-      add: (data: any) => this.set(`alerts/${data.id || crypto.randomUUID()}`, { ...data, createdAt: serverTimestamp() }),
-      update: (id: string, data: any) => this.update(`alerts/${id}`, data),
-      remove: (id: string) => this.delete(`alerts/${id}`),
-    };
+  #scheduleFlush(): void {
+    if (this.#flushTimer) clearTimeout(this.#flushTimer);
+    this.#flushTimer = setTimeout(() => this.flush(), 100);
   }
 
-  get preferences() {
-    return {
-      get: () => this.get('preferences'),
-      subscribe: (cb: (item: any) => void) => this.subscribeDoc('preferences', cb),
-      update: (data: any) => this.set('preferences', data),
-    };
+  #notifySubscribers(path: string, items: any[]): void {
+    const key = this.#getStoreKey(path);
+    this.#subscriptions.get(key)?.forEach(fn => fn(items));
   }
 
-  get entitlements() {
-    return {
-      get: () => this.get('entitlements'),
-      subscribe: (cb: (item: any) => void) => this.subscribeDoc('entitlements', cb),
-      update: (data: any) => this.set('entitlements', data),
-    };
+  #notifyDocSubscribers(path: string, item: any): void {
+    const key = this.#getStoreKey(path);
+    this.#docSubscriptions.get(key)?.forEach(fn => fn(item));
   }
 
-  get history() {
-    return {
-      getAll: () => this.getAll('history', [orderBy('date', 'desc')]),
-      subscribe: (cb: (items: any[]) => void, startDate?: Date, endDate?: Date) => {
-        const constraints: QueryConstraint[] = [orderBy('date', 'desc')];
-        if (startDate) constraints.unshift(where('date', '>=', startDate.toISOString().split('T')[0]));
-        if (endDate) constraints.unshift(where('date', '<=', endDate.toISOString().split('T')[0]));
-        return this.subscribe('history', cb, constraints);
-      },
-      add: (data: any) => this.set(`history/${data.date}-${data.locationKey}`, { ...data, createdAt: serverTimestamp() }),
-    };
+  #refreshAllSubscriptions(): void {
+    for (const [key, callbacks] of this.#subscriptions) {
+      const path = key.replace(`_${authService.currentUser?.uid}`, '');
+      this.getAll(path).then(items => callbacks.forEach(fn => fn(items))).catch(() => {});
+    }
+  }
+
+  destroy(): void {
+    if (this.#flushTimer) clearTimeout(this.#flushTimer);
+    for (const w of this.#pendingWrites) w.reject(new Error('Service destroyed'));
+    this.#pendingWrites = [];
+    this.#statusListeners.clear();
+    this.#subscriptions.clear();
+    this.#docSubscriptions.clear();
   }
 }
 

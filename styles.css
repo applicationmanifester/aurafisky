@@ -600,12 +600,106 @@ html, body {
   transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   contain: paint;
   will-change: transform;
-  border: 2px solid #f97316 !important;
-  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35), 0 20px 45px -10px rgba(249, 115, 22, 0.25) !important;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 20px 48px -6px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+.dark .weather-panel {
+  border-color: rgba(51, 65, 85, 0.75);
+  box-shadow: 0 24px 52px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 .weather-panel.open {
   transform: translateX(0);
-  border: 2px solid #f97316 !important;
+}
+
+/* Desktop: organise weather card clearance, 3x2 tabs, bottom-right zoom/compass dock, and Map Key */
+@media (min-width: 640px) {
+  #mobileBottomNav {
+    display: none !important;
+  }
+  .weather-panel {
+    top: 118px !important;
+    max-height: calc(100vh - 134px) !important;
+  }
+  #weatherPanelTabs {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.375rem !important;
+  }
+  #weatherPanelTabs .weather-tab-btn {
+    width: 100% !important;
+    text-align: center !important;
+    padding: 0.35rem 0.45rem !important;
+    font-size: 11px !important;
+    border-radius: 0.65rem !important;
+  }
+  #zoomControls {
+    left: auto !important;
+    right: 1rem !important;
+    top: auto !important;
+    bottom: 1.25rem !important;
+    transform: none !important;
+    flex-direction: row !important;
+    transition: opacity 0.25s ease;
+  }
+  #mapColorLegendWidget {
+    transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), right 0.35s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  }
+  /* Prevent #panelLocationName from breaking mid-word across multiple lines */
+  #panelLocationName {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    word-break: keep-all !important;
+    overflow-wrap: normal !important;
+  }
+  /* Shift #timelineBar into the open map canvas so it never overlaps #weatherPanel or #zoomControls */
+  body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #timelineBar {
+    left: 368px !important;
+    right: 170px !important;
+  }
+  /* When space between side panel and #zoomControls is tight (640-1119px), dock Map Key cleanly above #zoomControls */
+  body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #mapColorLegendWidget,
+  body:has(#comparePanel.open) #mapColorLegendWidget {
+    left: auto !important;
+    right: 1rem !important;
+    bottom: 5.25rem !important;
+    align-items: flex-end !important;
+  }
+  /* Give #routePanel clearance from the right-hand vertical map toolbar & #zoomControls */
+  #routePanel {
+    right: 4.75rem;
+    max-width: calc(100vw - 6rem);
+    max-height: calc(100vh - 10.25rem - env(safe-area-inset-top, 0px));
+  }
+  body:has(#routePanel:not(.hidden)) #zoomControls {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  body:has(.weather-panel.open.wide-mode) #zoomControls {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media (min-width: 768px) {
+  body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #timelineBar {
+    left: 412px !important;
+    right: 176px !important;
+  }
+}
+@media (min-width: 1120px) {
+  body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #mapColorLegendWidget,
+  body:has(#comparePanel.open) #mapColorLegendWidget {
+    left: 412px !important;
+    right: auto !important;
+    bottom: 1.25rem !important;
+    align-items: flex-start !important;
+  }
+  body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #timelineBar {
+    left: 590px !important;
+    right: 180px !important;
+  }
 }
 
 /* Mobile: slide up from bottom above mobile bottom navigation */
@@ -620,16 +714,19 @@ html, body {
     width: 100% !important;
     max-width: 100% !important;
     max-height: calc(78vh - 3.5rem - env(safe-area-inset-bottom, 0px));
-    border-radius: 1.25rem 1.25rem 0 0 !important;
-    border: 2px solid #f97316 !important;
+    border-radius: 1.5rem 1.5rem 0 0 !important;
+    border: 1px solid rgba(226, 232, 240, 0.8) !important;
     border-bottom: none !important;
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.10), 0 -1px 0 rgba(0, 0, 0, 0.04) !important;
     /* Momentum scrolling for iOS */
     -webkit-overflow-scrolling: touch;
   }
+  .dark .weather-panel {
+    border-color: rgba(51, 65, 85, 0.6) !important;
+    box-shadow: 0 -4px 28px rgba(0, 0, 0, 0.4), 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+  }
   .weather-panel.open {
     transform: translateY(0);
-    border: 2px solid #f97316 !important;
-    border-bottom: none !important;
   }
   .weather-panel:not(.open),
   #weatherPanel:not(.open) {
@@ -655,9 +752,9 @@ html, body {
     max-height: 100vh !important;
     max-height: 100dvh !important;
     border-radius: 0 !important;
-    border: 2px solid #f97316 !important;
+    border: none !important;
     z-index: 1200 !important;
-    background-color: #ffffff !important;
+    background-color: #f8fafc !important;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateY(0) !important;
@@ -667,7 +764,7 @@ html, body {
   :is(.dark, [data-theme="dark"]) .weather-panel.open.aura-sheet.sheet-full,
   :is(.dark, [data-theme="dark"]) .weather-panel.open.google-maps-sheet.sheet-full {
     background-color: #202124 !important;
-    border: 2px solid #f97316 !important;
+    border: none !important;
   }
 }
 
@@ -4329,11 +4426,36 @@ button, a, input, select, textarea, [role="button"] {
   body:not(.sky-radar-fullscreen-active):has(#comparePanel.open) #timelineBar,
   body:not(.sky-radar-fullscreen-active):has(#restoreSheetPill:not(.hidden)) #timelineBar,
   body:not(.sky-radar-fullscreen-active):has(#routePanel:not(.hidden)) #timelineBar,
+  body:not(.sky-radar-fullscreen-active):has(#routeDropdown:not(.hidden)) #timelineBar,
   body:not(.sky-radar-fullscreen-active) #timelineBar.hidden-by-sheet {
     opacity: 0 !important;
     pointer-events: none !important;
     transform: translateY(16px) !important;
     visibility: hidden !important;
+  }
+  /* Prevent Map Key from painting over collapsed (sheet-peek) or expanded weather sheet / mobile menus */
+  body:has(.weather-panel.open) #mapColorLegendWidget,
+  body:has(#routePanel:not(.hidden)) #mapColorLegendWidget,
+  body:has(#routeDropdown:not(.hidden)) #mapColorLegendWidget,
+  body:has(#comparePanel.open) #mapColorLegendWidget {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
+  /* Move toast notifications to top clearance when bottom route menu is open */
+  body:has(#routeDropdown:not(.hidden)) #toastContainer {
+    bottom: auto !important;
+    top: calc(5.5rem + env(safe-area-inset-top, 0px)) !important;
+  }
+  /* Keep mobile horizontal weather tab strip clean without a visible scrollbar track */
+  #weatherPanelTabs {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+  #weatherPanelTabs::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 
   body.sky-radar-fullscreen-active #timelineBar {
@@ -4923,9 +5045,14 @@ button, a, input, select, textarea, [role="button"] {
     z-index: 1040 !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
-    border: 2px solid #f97316 !important;
+    border: 1px solid rgba(226, 232, 240, 0.7) !important;
     border-bottom: none !important;
-    box-shadow: 0 -6px 28px rgba(249, 115, 22, 0.35) !important;
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.10) !important;
+  }
+  .dark .weather-panel.open.aura-sheet.minimized:not(.sheet-full),
+  .dark .weather-panel.open.google-maps-sheet.minimized:not(.sheet-full) {
+    border-color: rgba(51, 65, 85, 0.6) !important;
+    box-shadow: 0 -4px 28px rgba(0, 0, 0, 0.4) !important;
   }
 
   /* Full screen mobile overlap for Weather Card */
@@ -4946,11 +5073,20 @@ button, a, input, select, textarea, [role="button"] {
     max-height: 100vh !important;
     max-height: 100dvh !important;
     border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
     z-index: 1200 !important;
-    background-color: #ffffff !important;
+    background-color: #f8fafc !important;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateY(0) !important;
+  }
+  :is(.dark, [data-theme="dark"]) .weather-panel.open.aura-sheet:not(.minimized):not(.sheet-peek),
+  :is(.dark, [data-theme="dark"]) .weather-panel.open.google-maps-sheet:not(.minimized):not(.sheet-peek),
+  :is(.dark, [data-theme="dark"]) .weather-panel.open.aura-sheet.sheet-full,
+  :is(.dark, [data-theme="dark"]) .weather-panel.open.google-maps-sheet.sheet-full {
+    background-color: #202124 !important;
+    border: none !important;
   }
 
   /* Landscape phones: dock the sheet against the right edge so the map stays
@@ -5489,3 +5625,391 @@ button, a, input, select, textarea, [role="button"] {
 
 
 
+
+
+/* ═══════════════════════════════════════════════════════════════
+   DESIGN SYSTEM REDESIGN — New Components
+   Added: Mode Switcher · Timeline Scrubber · Tab Underline Style
+          Condition-driven Temp Card · Nowcast Intensity Bars
+          Tabular Nums · Action Row Labels · AQI Color Bands
+          Route Weather Segment Bar · Hourly Day Dividers
+          Layer Toggle + Opacity Slider · Elevation Warning Badge
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Design System Variables ─────────────────────────────────── */
+:root {
+  --radius-pill: 9999px;
+  --radius-card: 1rem;
+  --radius-sheet: 1.5rem;
+  --radius-btn: 0.75rem;
+  --transition-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-panel: 0 20px 48px -6px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.04);
+  --shadow-elevated: 0 25px 60px -12px rgba(15,23,42,0.22);
+}
+.dark {
+  --shadow-panel: 0 24px 52px -6px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.07);
+  --shadow-elevated: 0 25px 60px -12px rgba(0,0,0,0.65);
+}
+
+/* ── Tabular Numbers — no jitter during scrubbing ────────────── */
+#panelTemp,
+#panelFeelsLike,
+#panelTempRange,
+#overviewWindChip,
+#overviewHumidityChip,
+#overviewAQIChip,
+.hourly-row-temp,
+.hourly-row-precip,
+.daily-card-high,
+.daily-card-low,
+.timeline-time-label,
+.nowcast-time-label {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ensure only one wallpaper icon is shown at a time */
+#wallpaperOutlineIcon.hidden,
+#wallpaperFilledIcon.hidden {
+  display: none !important;
+}
+
+/* ── Condition-Driven Temp Card (replaces orange border) ─────── */
+#mainTempCard {
+  border: none !important;
+  border-radius: 1rem !important;
+  transition: background 0.5s ease, box-shadow 0.3s ease !important;
+}
+#mainTempCard.cond-sunny {
+  background: linear-gradient(135deg, rgba(251,191,36,0.1), rgba(249,115,22,0.07)) !important;
+  box-shadow: inset 0 0 0 1px rgba(251,191,36,0.3) !important;
+}
+#mainTempCard.cond-cloudy {
+  background: linear-gradient(135deg, rgba(148,163,184,0.12), rgba(100,116,139,0.08)) !important;
+  box-shadow: inset 0 0 0 1px rgba(148,163,184,0.3) !important;
+}
+#mainTempCard.cond-rainy {
+  background: linear-gradient(135deg, rgba(14,165,233,0.1), rgba(99,102,241,0.07)) !important;
+  box-shadow: inset 0 0 0 1px rgba(14,165,233,0.3) !important;
+}
+#mainTempCard.cond-stormy {
+  background: linear-gradient(135deg, rgba(99,102,241,0.12), rgba(79,70,229,0.08)) !important;
+  box-shadow: inset 0 0 0 1px rgba(99,102,241,0.35) !important;
+}
+#mainTempCard.cond-snow {
+  background: linear-gradient(135deg, rgba(186,230,253,0.15), rgba(147,197,253,0.1)) !important;
+  box-shadow: inset 0 0 0 1px rgba(147,197,253,0.4) !important;
+}
+.dark #mainTempCard.cond-sunny {
+  background: linear-gradient(135deg, rgba(251,191,36,0.14), rgba(249,115,22,0.09)) !important;
+}
+.dark #mainTempCard.cond-rainy {
+  background: linear-gradient(135deg, rgba(14,165,233,0.14), rgba(99,102,241,0.09)) !important;
+}
+
+/* ── Action Row Labels ───────────────────────────────────────── */
+#panelActionsRow {
+  display: flex !important;
+  align-items: stretch !important;
+}
+#panelActionsRow button {
+  flex-direction: column !important;
+  gap: 3px !important;
+  padding: 8px 4px !important;
+  font-size: 9px !important;
+  font-weight: 600 !important;
+  color: #64748b;
+}
+.dark #panelActionsRow button { color: #94a3b8; }
+/* Label spans injected by JS (data-label attr) */
+.action-btn-label {
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  color: inherit;
+  pointer-events: none;
+}
+
+/* ── AQI Color Band System ───────────────────────────────────── */
+/* Applied to .aqi-dot inside #sheetWeatherAqiBadge */
+.aqi-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.aqi-dot.aqi-good        { background: #22c55e; } /* AQI 0-50 */
+.aqi-dot.aqi-moderate    { background: #eab308; } /* AQI 51-100 */
+.aqi-dot.aqi-sensitive   { background: #f97316; } /* AQI 101-150 */
+.aqi-dot.aqi-unhealthy   { background: #ef4444; } /* AQI 151-200 */
+.aqi-dot.aqi-very-unhealthy {
+  background: #a855f7;
+  animation: aqiPulse 2.5s ease-in-out 2;
+}
+.aqi-dot.aqi-hazardous   {
+  background: #7f1d1d;
+  animation: aqiPulse 2s ease-in-out 3;
+}
+@keyframes aqiPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.5); opacity: 0.6; }
+}
+
+/* AQI counter animation class */
+.aqi-counter-animate {
+  transition: color 0.4s ease;
+}
+
+/* ── Nowcast Intensity Bars ──────────────────────────────────── */
+.nowcast-bar {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+  transition: height 0.35s var(--transition-spring),
+              background-color 0.2s ease;
+}
+.nowcast-bar[data-intensity="none"]     { background: #e2e8f0; }
+.nowcast-bar[data-intensity="trace"]    { background: #bae6fd; }
+.nowcast-bar[data-intensity="light"]    { background: #7dd3fc; }
+.nowcast-bar[data-intensity="moderate"] { background: #0ea5e9; }
+.nowcast-bar[data-intensity="heavy"]    { background: #2563eb; }
+.nowcast-bar[data-intensity="violent"]  { background: #1e40af; }
+.dark .nowcast-bar[data-intensity="none"] { background: #334155; }
+
+/* "Now" vertical indicator line inside the nowcast chart */
+.nowcast-now-line {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 2px;
+  background: rgba(13, 148, 136, 0.7);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* ── Hourly Day Divider ──────────────────────────────────────── */
+.hourly-day-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #0d9488;
+  user-select: none;
+}
+.dark .hourly-day-divider { color: #14b8a6; }
+.hourly-day-divider::before,
+.hourly-day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: repeating-linear-gradient(90deg,
+    rgba(13,148,136,0.3) 0, rgba(13,148,136,0.3) 4px,
+    transparent 4px, transparent 8px);
+}
+.dark .hourly-day-divider::before,
+.dark .hourly-day-divider::after {
+  background: repeating-linear-gradient(90deg,
+    rgba(20,184,166,0.3) 0, rgba(20,184,166,0.3) 4px,
+    transparent 4px, transparent 8px);
+}
+
+/* Hourly row zebra hover */
+.hourly-row:nth-child(even) {
+  background: rgba(248, 250, 252, 0.6);
+}
+.dark .hourly-row:nth-child(even) {
+  background: rgba(30, 41, 59, 0.3);
+}
+.hourly-row:hover {
+  background: rgba(13, 148, 136, 0.05);
+}
+.dark .hourly-row:hover {
+  background: rgba(20, 184, 166, 0.07);
+}
+
+/* ── Layer Toggle + Opacity Slider ──────────────────────────── */
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  transition: background 0.15s ease;
+  cursor: pointer;
+}
+.layer-row:hover { background: rgba(13, 148, 136, 0.06); }
+.dark .layer-row:hover { background: rgba(20, 184, 166, 0.07); }
+
+.layer-toggle {
+  width: 36px;
+  height: 20px;
+  border-radius: 9999px;
+  position: relative;
+  background: #cbd5e1;
+  transition: background 0.22s var(--transition-spring);
+  cursor: pointer;
+  flex-shrink: 0;
+  border: none;
+}
+.dark .layer-toggle { background: #475569; }
+.layer-toggle.on { background: #0d9488; }
+.dark .layer-toggle.on { background: #14b8a6; }
+.layer-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  transition: transform 0.22s var(--transition-spring);
+}
+.layer-toggle.on::after { transform: translateX(16px); }
+.dark .layer-toggle::after { background: #f1f5f9; }
+
+.layer-label {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  min-width: 0;
+}
+.dark .layer-label { color: #cbd5e1; }
+
+.layer-opacity-slider {
+  width: 70px;
+  height: 3px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(13, 148, 136, 0.25);
+  border-radius: 9999px;
+  outline: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, width 0.2s ease;
+}
+.layer-row.active .layer-opacity-slider {
+  opacity: 1;
+  pointer-events: auto;
+}
+.layer-opacity-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #0d9488;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(13,148,136,0.4);
+}
+.dark .layer-opacity-slider::-webkit-slider-thumb { background: #14b8a6; }
+
+/* Layer group accordion header */
+.layer-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #64748b;
+  cursor: pointer;
+  user-select: none;
+}
+.dark .layer-group-header { color: #94a3b8; }
+.layer-group-header svg {
+  width: 12px; height: 12px;
+  stroke-width: 2.5;
+  transition: transform 0.18s ease;
+}
+.layer-group-header.collapsed svg { transform: rotate(-90deg); }
+
+/* ── Elevation ≠ Temperature Badge ──────────────────────────── */
+#elevationWarningBadge {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 5px;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 9px;
+  font-weight: 700;
+  color: #b45309;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.dark #elevationWarningBadge {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+#elevationWarningBadge.visible { display: flex; }
+#elevationWarningBadge svg { width: 10px; height: 10px; stroke-width: 2.5; flex-shrink: 0; }
+
+/* ── Route Weather Segment Bar ───────────────────────────────── */
+.route-weather-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 9999px;
+  overflow: hidden;
+  gap: 1px;
+  margin: 8px 0;
+}
+.route-segment {
+  flex: var(--pct, 1);
+  border-radius: 2px;
+  transition: flex 0.3s ease;
+}
+.route-segment.seg-clear   { background: #0d9488; }
+.route-segment.seg-cloudy  { background: #94a3b8; }
+.route-segment.seg-rain    { background: #0ea5e9; }
+.route-segment.seg-storm   { background: #4f46e5; }
+.route-segment.seg-fog     { background: #cbd5e1; }
+.route-segment.seg-snow    { background: #bae6fd; }
+.route-segment.seg-hazard  { background: #f59e0b; }
+
+/* Route condition narrative chip */
+.route-condition-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  color: #334155;
+}
+.dark .route-condition-chip {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(51, 65, 85, 0.7);
+  color: #cbd5e1;
+}
+.route-condition-chip.chip-warn {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #b45309;
+}
+.dark .route-condition-chip.chip-warn {
+  color: #fbbf24;
+}
+
+/* ── Map Mode Loading Indicator (teal instead of generic) ────── */
+#mapModeLoadingIndicator {
+  border-color: rgba(13, 148, 136, 0.15) !important;
+}
+#mapModeLoadingIndicator .animate-spin {
+  border-color: rgba(13, 148, 136, 0.25) !important;
+  border-top-color: #0d9488 !important;
+}

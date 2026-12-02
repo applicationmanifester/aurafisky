@@ -1,287 +1,273 @@
 // src/services/AlertService.ts
-// Local-first alert service using IndexedDB via localforage
+// Alert service for managing weather alerts and notifications
 
-import localforage from 'localforage';
-import { localAuthService } from './LocalAuthService.ts';
-import { localSyncService } from './LocalSyncService.ts';
-import { getForecast } from './WeatherService.ts';
+import { eventBus } from '../core/EventBus.ts';
+import type { IAlertService, AlertRule, AlertEvent } from '../core/Application.ts';
+import { authService } from './AuthService.ts';
+import { syncService } from './SyncService.ts';
 import { log } from '../utils/logger.ts';
-import { ALERT_TYPES, THRESHOLD_FIELDS } from '../config/constants.ts';
 
-interface Alert {
-  id: string;
-  type: string;
-  enabled: boolean;
-  lat: number;
-  lon: number;
-  name?: string;
-  condition?: { field: string; operator: string; value: number };
-  createdAt: number;
-  updatedAt: number;
-}
-
-export class AlertService {
-  #alerts: Alert[] = [];
-  #listeners = new Set<(alerts: Alert[]) => void>();
-  #evaluationTimer: ReturnType<typeof setInterval> | null = null;
-  #dailyBriefingTimer: ReturnType<typeof setTimeout> | null = null;
-  #lastEvaluated = new Map<string, number>();
-  #freeTierLimit = 3;
-  #isInitialized = false;
+export class AlertService implements IAlertService {
+  #rulesListeners = new Set<(rules: AlertRule[]) => void>();
+  #eventsListeners = new Set<(events: AlertEvent[]) => void>();
+  #initialized = false;
+  #rulesCache: AlertRule[] = [];
+  #eventsCache: AlertEvent[] = [];
 
   constructor() {
-    this.#init();
-  }
-
-  async #init() {
-    await localAuthService.ready();
+    authService.on('auth:changed', () => this.#refresh());
     
-    localAuthService.on('auth:changed', async (user) => {
-      if (user) {
-        await this.loadLocal();
-      } else {
-        this.#alerts = [];
-        this.#notifyListeners();
-      }
+    syncService.subscribe('alerts', (items) => {
+      this.#rulesCache = items as AlertRule[];
+      this.#notifyRulesChange();
     });
 
-    this.#startPeriodicEvaluation();
-    this.#isInitialized = true;
+    syncService.subscribe('alertEvents', (items) => {
+      this.#eventsCache = items as AlertEvent[];
+      this.#notifyEventsChange();
+    });
   }
 
-  private getStorageKey(): string {
-    const user = localAuthService.currentUser;
-    if (!user) throw new Error('Not authenticated');
-    return `alerts_${user.uid}`;
+  async getRules(): Promise<AlertRule[]> {
+    if (!this.#initialized) await this.#refresh();
+    return [...this.#rulesCache];
   }
 
-  async loadLocal(): Promise<void> {
-    try {
-      const key = this.getStorageKey();
-      const data = await localforage.getItem<Alert[]>(key);
-      this.#alerts = data || [];
-      this.#notifyListeners();
-      this.#scheduleEvaluations();
-    } catch (err) {
-      log('Failed to load alerts', err);
-      this.#alerts = [];
-      this.#notifyListeners();
-    }
-  }
-
-  private async saveLocal(): Promise<void> {
-    try {
-      const key = this.getStorageKey();
-      await localforage.setItem(key, this.#alerts);
-    } catch (err) {
-      log('Failed to save alerts', err);
-    }
-  }
-
-  private async persist(alert: Alert | null, deleteId: string | null = null): Promise<void> {
-    if (localSyncService.isAuthenticated) {
-      if (deleteId) await localSyncService.alerts.remove(deleteId);
-      else if (alert) await localSyncService.alerts.add(alert);
-    } else {
-      await this.saveLocal();
-    }
-  }
-
-  private #notifyListeners(): void {
-    for (const fn of this.#listeners) fn([...this.#alerts]);
-  }
-
-  subscribe(callback: (alerts: Alert[]) => void) {
-    this.#listeners.add(callback);
-    callback([...this.#alerts]);
-    return () => this.#listeners.delete(callback);
-  }
-
-  getAll(): Alert[] { return [...this.#alerts]; }
-  getEnabled(): Alert[] { return this.#alerts.filter(a => a.enabled !== false); }
-  getById(id: string): Alert | undefined { return this.#alerts.find(a => a.id === id); }
-
-  canCreateMore(): boolean {
-    if (localSyncService.isAuthenticated) return true;
-    return this.#alerts.filter(a => a.enabled !== false).length < this.#freeTierLimit;
-  }
-
-  async create(alert: Partial<Alert>): Promise<Alert> {
-    if (!this.canCreateMore()) throw new Error('Free tier limit reached (3 alerts). Upgrade for unlimited.');
-    const newAlert: Alert = {
-      id: alert.id || crypto.randomUUID(),
-      type: alert.type || ALERT_TYPES.THRESHOLD,
-      enabled: true,
+  async addRule(rule: Omit<AlertRule, 'id' | 'createdAt'>): Promise<AlertRule> {
+    const newRule: AlertRule = {
+      ...rule,
+      id: crypto.randomUUID(),
       createdAt: Date.now(),
-      updatedAt: Date.now(),
-      ...alert,
-    } as Alert;
-    this.#alerts.push(newAlert);
-    await this.persist(newAlert);
-    this.#notifyListeners();
-    this.#scheduleEvaluations();
-    return newAlert;
+    };
+
+    this.#rulesCache = [...this.#rulesCache, newRule];
+    await this.#persistRules();
+    this.#notifyRulesChange();
+    return newRule;
   }
 
-  async update(id: string, data: Partial<Alert>): Promise<void> {
-    const idx = this.#alerts.findIndex(a => a.id === id);
-    if (idx === -1) throw new Error('Alert not found');
-    this.#alerts[idx] = { ...this.#alerts[idx], ...data, updatedAt: Date.now() };
-    await this.persist(this.#alerts[idx]);
-    this.#notifyListeners();
-    this.#scheduleEvaluations();
-  }
-
-  async delete(id: string): Promise<void> {
-    this.#alerts = this.#alerts.filter(a => a.id !== id);
-    await this.persist(null, id);
-    this.#notifyListeners();
-    this.#scheduleEvaluations();
-  }
-
-  async toggle(id: string): Promise<void> {
-    const alert = this.getById(id);
-    if (!alert) return;
-    await this.update(id, { enabled: !alert.enabled });
-  }
-
-  #startPeriodicEvaluation() {
-    if (this.#evaluationTimer) clearInterval(this.#evaluationTimer);
-    this.#evaluationTimer = setInterval(() => this.evaluateAll(), 15 * 60 * 1000);
-    if (typeof (this.#evaluationTimer as any).unref === 'function') {
-      (this.#evaluationTimer as any).unref();
-    }
-    this.evaluateAll();
-  }
-
-  #scheduleEvaluations() {
-    if (this.#evaluationTimer) {
-      this.evaluateAll();
+  async updateRule(id: string, updates: Partial<AlertRule>): Promise<void> {
+    const idx = this.#rulesCache.findIndex(r => r.id === id);
+    if (idx >= 0) {
+      this.#rulesCache[idx] = { ...this.#rulesCache[idx], ...updates };
+      await this.#persistRules();
+      this.#notifyRulesChange();
     }
   }
 
-  #scheduleDailyBriefing() {
-    if (this.#dailyBriefingTimer) clearTimeout(this.#dailyBriefingTimer);
-    const now = new Date();
-    const target = new Date(now);
-    target.setHours(7, 0, 0, 0);
-    if (target <= now) target.setDate(target.getDate() + 1);
-    const delay = target.getTime() - now.getTime();
-    this.#dailyBriefingTimer = setTimeout(() => {
-      this.#sendDailyBriefings();
-      this.#scheduleDailyBriefing();
-    }, delay);
+  async deleteRule(id: string): Promise<void> {
+    this.#rulesCache = this.#rulesCache.filter(r => r.id !== id);
+    await this.#persistRules();
+    this.#notifyRulesChange();
   }
 
-  async evaluateAll(): Promise<void> {
-    const enabled = this.getEnabled();
-    if (enabled.length === 0) return;
+  async getEvents(): Promise<AlertEvent[]> {
+    if (!this.#initialized) await this.#refresh();
+    return [...this.#eventsCache];
+  }
 
-    const byLocation = new Map<string, Alert[]>();
-    for (const alert of enabled) {
-      const key = `${alert.lat.toFixed(4)},${alert.lon.toFixed(4)}`;
-      if (!byLocation.has(key)) byLocation.set(key, []);
-      byLocation.get(key)!.push(alert);
+  async acknowledgeEvent(id: string): Promise<void> {
+    const idx = this.#eventsCache.findIndex(e => e.id === id);
+    if (idx >= 0) {
+      this.#eventsCache[idx] = { ...this.#eventsCache[idx], acknowledged: true };
+      await this.#persistEvents();
+      this.#notifyEventsChange();
+    }
+  }
+
+  onRulesChange(callback: (rules: AlertRule[]) => void): () => void {
+    this.#rulesListeners.add(callback);
+    callback(this.#rulesCache);
+    return () => this.#rulesListeners.delete(callback);
+  }
+
+  onEventsChange(callback: (events: AlertEvent[]) => void): () => void {
+    this.#eventsListeners.add(callback);
+    callback(this.#eventsCache);
+    return () => this.#eventsListeners.delete(callback);
+  }
+
+  /**
+   * Check weather data against alert rules
+   */
+  async checkWeather(data: any): Promise<void> {
+    if (!authService.currentUser) return;
+
+    for (const rule of this.#rulesCache) {
+      if (!rule.enabled) continue;
+
+      const triggered = this.#evaluateRule(rule, data);
+      if (triggered) {
+        await this.#triggerAlert(rule, data);
+      }
+    }
+  }
+
+  #evaluateRule(rule: AlertRule, data: any): boolean {
+    let value: number | undefined;
+
+    switch (rule.type) {
+      case 'temperature':
+        value = data.current?.temperature;
+        break;
+      case 'precipitation':
+        value = data.current?.precipitation || data.hourly?.precipitation?.[0];
+        break;
+      case 'wind':
+        value = data.current?.windspeed;
+        break;
+      case 'aqi':
+        value = data.hourly?.european_aqi?.[0];
+        break;
+      case 'weathercode':
+        value = data.current?.weathercode;
+        break;
     }
 
-    await Promise.all(
-      Array.from(byLocation.entries()).map(async ([, alerts]) => {
-        const [first] = alerts;
-        try {
-          const forecast = await getForecast(first.lat, first.lon, {
-            hourly: ['temperature_2m', 'precipitation_probability', 'wind_speed_10m', 'uv_index']
-          });
-          await Promise.all(alerts.map(a => this.#evaluateAlert(a, forecast)));
-        } catch (err) {
-          log(`Alert evaluation error for ${first.lat},${first.lon}`, err);
-        }
-      })
+    if (value === undefined) return false;
+
+    switch (rule.condition) {
+      case 'above':
+        return value > rule.value;
+      case 'below':
+        return value < rule.value;
+      case 'equals':
+        return value === rule.value;
+    }
+  }
+
+  async #triggerAlert(rule: AlertRule, data: any): Promise<void> {
+    // Check if we already have an unacknowledged event for this rule recently
+    const recentEvent = this.#eventsCache.find(e => 
+      e.ruleId === rule.id && 
+      !e.acknowledged && 
+      Date.now() - e.createdAt < 60 * 60 * 1000 // 1 hour
     );
+
+    if (recentEvent) return;
+
+    const event: AlertEvent = {
+      id: crypto.randomUUID(),
+      ruleId: rule.id,
+      placeId: rule.placeId,
+      message: this.#generateMessage(rule, data),
+      severity: this.#getSeverity(rule, data),
+      acknowledged: false,
+      createdAt: Date.now(),
+    };
+
+    this.#eventsCache = [event, ...this.#eventsCache].slice(0, 100); // Keep last 100
+    await this.#persistEvents();
+    this.#notifyEventsChange();
+    eventBus.emit('alert:trigger', event);
   }
 
-  async #evaluateAlert(alert: Alert, forecast: any): Promise<void> {
-    const now = Date.now();
-    const lastEval = this.#lastEvaluated.get(alert.id) || 0;
-    if (now - lastEval < 60 * 60 * 1000) return; // 1 hour cooldown
+  #generateMessage(rule: AlertRule, data: any): string {
+    const value = this.#evaluateRule(rule, data) 
+      ? (rule.type === 'temperature' ? data.current?.temperature 
+         : rule.type === 'wind' ? data.current?.windspeed 
+         : rule.type === 'precipitation' ? data.current?.precipitation 
+         : rule.type === 'aqi' ? data.hourly?.european_aqi?.[0] 
+         : data.current?.weathercode)
+      : rule.value;
 
-    let triggered = false;
-    let message = '';
+    const unit = rule.type === 'temperature' ? '°C' 
+      : rule.type === 'wind' ? 'km/h' 
+      : rule.type === 'precipitation' ? 'mm' 
+      : rule.type === 'aqi' ? 'AQI' 
+      : '';
 
-    if (alert.type === ALERT_TYPES.THRESHOLD && alert.condition) {
-      const result = this.#checkThreshold(alert, forecast);
-      triggered = result.triggered;
-      message = result.message;
+    return `${rule.type.charAt(0).toUpperCase() + rule.type.slice(1)} ${rule.condition} ${rule.value}${unit} (current: ${value}${unit})`;
+  }
+
+  #getSeverity(rule: AlertRule, data: any): 'info' | 'warning' | 'critical' {
+    // Simple severity logic - can be enhanced
+    if (rule.type === 'weathercode') {
+      const code = data.current?.weathercode;
+      if (code >= 95) return 'critical'; // Thunderstorm
+      if (code >= 80) return 'warning'; // Rain showers
+    }
+    if (rule.type === 'aqi') {
+      const aqi = data.hourly?.european_aqi?.[0];
+      if (aqi > 100) return 'critical';
+      if (aqi > 50) return 'warning';
+    }
+    return 'info';
+  }
+
+  async #refresh(): Promise<void> {
+    if (!authService.currentUser) {
+      this.#rulesCache = [];
+      this.#eventsCache = [];
+      this.#initialized = true;
+      return;
     }
 
-    if (triggered) {
-      this.#lastEvaluated.set(alert.id, now);
-      await this.#sendNotification(alert, message);
+    try {
+      const [rules, events] = await Promise.all([
+        authService.getAlerts(),
+        authService.getAlertEvents(),
+      ]);
+
+      this.#rulesCache = rules.map((r: any) => ({
+        id: r.id,
+        placeId: r.placeId,
+        type: r.type,
+        condition: r.condition,
+        value: r.value,
+        enabled: r.enabled,
+        createdAt: r.createdAt,
+      }));
+
+      this.#eventsCache = events.map((e: any) => ({
+        id: e.id,
+        ruleId: e.ruleId,
+        placeId: e.placeId,
+        message: e.message,
+        severity: e.severity,
+        acknowledged: e.acknowledged,
+        createdAt: e.createdAt,
+      }));
+
+      this.#initialized = true;
+      this.#notifyRulesChange();
+      this.#notifyEventsChange();
+    } catch (err) {
+      log('AlertService refresh error', err);
+      this.#rulesCache = [];
+      this.#eventsCache = [];
+      this.#initialized = true;
     }
   }
 
-  #checkThreshold(alert: Alert, forecast: any): { triggered: boolean; message: string } {
-    const { field, operator, value } = alert.condition!;
-    const fieldInfo = THRESHOLD_FIELDS[field as keyof typeof THRESHOLD_FIELDS];
-    if (!fieldInfo) return { triggered: false, message: '' };
-
-    let currentValue: number | null = null;
-    const current = forecast.current_weather;
-    const hourly = forecast.hourly;
-
-    switch (field) {
-      case 'temperature': currentValue = current?.temperature ?? null; break;
-      case 'precipitation_probability': currentValue = hourly?.precipitation_probability?.[0] ?? null; break;
-      case 'wind_speed': currentValue = current?.windspeed ? current.windspeed * 3.6 : null; break;
-      case 'uv_index': currentValue = hourly?.uv_index?.[0] ?? null; break;
-      case 'aqi': currentValue = null; break;
-    }
-
-    if (currentValue === null) return { triggered: false, message: '' };
-
-    let triggered = false;
-    switch (operator) {
-      case '>': triggered = currentValue > value; break;
-      case '>=': triggered = currentValue >= value; break;
-      case '<': triggered = currentValue < value; break;
-      case '<=': triggered = currentValue <= value; break;
-      case '==': triggered = currentValue === value; break;
-    }
-
-    if (triggered) {
-      const unit = fieldInfo.unit;
-      const label = fieldInfo.label;
-      message = `${label} is ${currentValue.toFixed(1)}${unit} (${operator} ${value}${unit}) at ${alert.name || 'your location'}`;
-    }
-
-    return { triggered, message };
-  }
-
-  async #sendNotification(alert: Alert, message: string): Promise<void> {
-    log(`Alert triggered: ${message}`);
-    // Show toast notification if app is open
-    if (typeof window !== 'undefined' && (window as any).showToast) {
-      (window as any).showToast(`🔔 ${message}`, 'warning', 10000);
-    }
-    // Trigger native notification if permission granted
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification('Aurafisky Alert', {
-        body: message,
-        tag: `aurafisky-alert-${alert.id}`,
-        icon: '/icon-192.png',
-      });
+  async #persistRules(): Promise<void> {
+    if (!authService.currentUser) return;
+    try {
+      await syncService.set('alerts', this.#rulesCache, false);
+    } catch (err) {
+      log('AlertService persist rules error', err);
     }
   }
 
-  #sendDailyBriefings(): void {
-    // Implementation for daily briefings
+  async #persistEvents(): Promise<void> {
+    if (!authService.currentUser) return;
+    try {
+      await syncService.set('alertEvents', this.#eventsCache, false);
+    } catch (err) {
+      log('AlertService persist events error', err);
+    }
   }
 
-  destroy(): void {
-    if (this.#evaluationTimer) clearInterval(this.#evaluationTimer);
-    if (this.#dailyBriefingTimer) clearTimeout(this.#dailyBriefingTimer);
-    this.#listeners.clear();
-    this.#alerts = [];
-    this.#lastEvaluated.clear();
+  #notifyRulesChange(): void {
+    for (const fn of this.#rulesListeners) {
+      fn([...this.#rulesCache]);
+    }
+  }
+
+  #notifyEventsChange(): void {
+    for (const fn of this.#eventsListeners) {
+      fn([...this.#eventsCache]);
+    }
   }
 }
 

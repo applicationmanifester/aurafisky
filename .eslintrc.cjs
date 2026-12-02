@@ -51,4 +51,5 @@ module.exports = {
     "no-undef": "error",
     "no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
   },
+  ignorePatterns: ["app.js", "weather.js", "modules/**/*.js", "features/**/*.js", "dist/**/*", "android/**/*", "*.config.js", "node_modules/**"],
 };

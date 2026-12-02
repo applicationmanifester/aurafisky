@@ -360,7 +360,7 @@ describe("crossfadeBasemap", () => {
     vi.useRealTimers();
   });
 
-  test("fades the old group out and the new one in", () => {
+  test("keeps the old group at full opacity underneath while fading the new one in on top", () => {
     const street = fakeGroup([fakeLayer(fakeSource())]);
     const satellite = fakeGroup([fakeLayer(fakeSource())]);
     const app = fakeApp({ styles: { street, satellite }, activeStyle: "street" });
@@ -369,8 +369,10 @@ describe("crossfadeBasemap", () => {
 
     crossfadeBasemap(app, satellite, app._basemapSwitchToken);
 
-    expect(street.layers.getArray()[0].animated).toBe(true);
+    expect(street.layers.getArray()[0].opacity).toBe(1);
     expect(satellite.layers.getArray()[0].animated).toBe(true);
+    const arr = app.map.getLayers().getArray();
+    expect(arr.indexOf(satellite)).toBeGreaterThan(arr.indexOf(street));
   });
 
   test("does nothing when the switch has been superseded", async () => {

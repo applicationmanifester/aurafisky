@@ -1,338 +1,146 @@
 // src/main.ts
+// New modular application entry point
+// Replaces the monolithic app.js with clean architecture
+
+import { app } from './core/Application.ts';
+import { MapService } from './services/MapService.ts';
+import { WeatherService } from './services/WeatherService.ts';
+import { GeocodeService } from './services/GeocodeService.ts';
+import { AuthService } from './services/AuthService.ts';
+import { SyncService } from './services/SyncService.ts';
+import { BookmarkService } from './services/BookmarkService.ts';
+import { AlertService } from './services/AlertService.ts';
+import { UIService } from './services/UIService.ts';
+import { ParticleService } from './services/ParticleService.ts';
+import { AudioService } from './services/AudioService.ts';
+import { RadarService } from './services/RadarService.ts';
+import { EntitlementService } from './services/EntitlementService.ts';
+import { eventBus } from './core/EventBus.ts';
 import { log } from './utils/logger.ts';
-import { mapController } from './controllers/MapController.ts';
-import { getForecast } from './services/WeatherService.ts';
-import { geocode } from './services/GeocodeService.ts';
-import { bookmarkModule } from './modules/bookmark.ts';
-import { showToast } from './utils/ui/toast.ts';
-import { localAuthService } from './services/LocalAuthService.ts';
-import { localSyncService } from './services/LocalSyncService.ts';
-import { alertService } from './services/AlertService.ts';
-import { historyService } from './services/HistoryService.ts';
-import { entitlementService } from './services/EntitlementService.ts';
-import { initPWA } from './utils/pwa.ts';
-import BookmarkDrawer from './ui/BookmarkDrawer.ts';
-import SearchBar from './ui/SearchBar.ts';
-import AlertPanel from './ui/AlertPanel.ts';
-import InsightsPanel from './ui/InsightsPanel.ts';
-import UpgradeModal from './ui/UpgradeModal.ts';
-import { initViewportResizeListener } from './modules/viewportHeight.ts';
-import { destroyWeatherService } from './services/WeatherService.ts';
-import { destroyGeocodeService } from './services/GeocodeService.ts';
-import { destroyFirebaseCore } from './services/FirebaseCore.ts';
-import { weatherCache } from './services/CacheService.ts';
-/* ──────────────────────────────────────────────────────────────
- *  Utility helpers (together with imports) that were missing
- *  in the original code.
- *  ────────────────────────────────────────────────────────────── */
+import './input.css';
 
-function updateUserUI(user: any): void {
-  // TODO: implement UI updates based on user state
-}
+// Create service instances
+const mapService = new MapService();
+const weatherService = new WeatherService();
+const geocodeService = new GeocodeService();
+const authService = new AuthService();
+const syncService = new SyncService();
+const bookmarkService = new BookmarkService();
+const alertService = new AlertService();
+const uiService = new UIService();
+const particleService = new ParticleService();
+const audioService = new AudioService();
+const radarService = new RadarService();
+const entitlementService = new EntitlementService();
 
-function updateSyncStatus(status: string): void {
-  // TODO: show sync status to the user
-}
+// Register services with application (with dependency declarations)
+app.registerService('auth', () => authService, { optional: false });
+app.registerService('sync', () => syncService, { dependencies: ['auth'] });
+app.registerService('map', () => mapService, { optional: false });
+app.registerService('weather', () => weatherService, { dependencies: ['sync'] });
+app.registerService('geocode', () => geocodeService, { optional: false });
+app.registerService('bookmarks', () => bookmarkService, { dependencies: ['auth', 'sync'] });
+app.registerService('alerts', () => alertService, { dependencies: ['auth', 'sync', 'weather'] });
+app.registerService('ui', () => uiService, { optional: false });
+app.registerService('particles', () => particleService, { optional: true });
+app.registerService('audio', () => audioService, { optional: true });
+app.registerService('radar', () => radarService, { dependencies: ['map'], optional: true });
+app.registerService('entitlement', () => entitlementService, { dependencies: ['auth'] });
 
-function updateProFeatures(): void {
-  // TODO: enable / disable UI based on Pro entitlement
-}
+// Global error handler
+eventBus.on('error:occur', ({ error }) => {
+  log('Global error:', error);
+  uiService.showError(error.message);
+});
 
-/* ──────────────────────────────────────────────────────────────
- *  The application bootstrap
- * ────────────────────────────────────────────────────────────── */
+// Weather updates trigger alert checks
+eventBus.on('weather:update', (data: any) => {
+  alertService.checkWeather(data);
+});
 
-class App {
-  private mapManager: import('../modules/MapManager.js').MapManager | null = null;
-  private forecast: import('../services/WeatherService.ts').WeatherData | null = null;
-  private currentLocation: { lat: number; lon: number } | null = null;
-  private user: any | null = null;
-
-  // UI components
-  private bookmarkDrawer: BookmarkDrawer | null = null;
-  private searchBar: SearchBar | null = null;
-  private alertPanel: AlertPanel | null = null;
-  private insightsPanel: InsightsPanel | null = null;
-  private upgradeModal: UpgradeModal | null = null;
-
-  /* ------------------------------------------------------------------ */
-  /*  Public API exposed to the window (for legacy code)              */
-  /* ------------------------------------------------------------------ */
-  public getBookmarks = () => bookmarkModule.getAll();
-
-  public async signIn() {
-    await localAuthService.signIn(); // assume method exists
-    showToast('Signed in');
+// Weather updates trigger particle effects
+eventBus.on('weather:update', (data: any) => {
+  if (data.current) {
+    particleService.updateWeather(data.current.weathercode, 0.5);
   }
+});
 
-  public async signOut() {
-    await localAuthService.signOut(); // assume method exists
-    showToast('Signed out');
+// Weather updates trigger audio
+eventBus.on('weather:update', (data: any) => {
+  if (data.current) {
+    const code = data.current.weathercode;
+    if (code >= 95) audioService.play('thunder');
+    else if (code >= 85 || (code >= 71 && code <= 77)) audioService.play('wind');
+    else if (code >= 51 && code <= 67) audioService.play('rain');
+    else if (code >= 80 && code <= 82) audioService.play('rain');
+    else if (code === 45 || code === 48) audioService.play('wind');
+    else if (code === 0) audioService.play('birds'); // Clear day
   }
+});
 
-  public async upgradeToPro() {
-    const res = await entitlementService.upgrade(); // assume method exists
-    if (res.success) showToast('Upgrade successful');
-    else showToast('Upgrade failed');
-  }
+// Initialize radar with map when ready
+eventBus.on('map:ready', ({ map }) => {
+  radarService.init(map);
+});
 
-  /* ------------------------------------------------------------------ */
-  /*  Core initialization sequence                                   */
-  /* ------------------------------------------------------------------ */
-  public async init() {
-    log('Initializing Aurafisky (local-first mode)...');
+// Initialize audio on user interaction
+eventBus.on('app:init:complete', () => {
+  audioService.init();
+});
 
-    initViewportResizeListener();
-
-    await this.waitForAuth();
-    this.subscribeToServices();
-
-    await initPWA(); // No VAPID key needed for local mode
-
-    this.mapManager = mapController.init('mapContainer');
-    mapController.onWeatherUpdate = this.handleWeatherUpdate.bind(this);
-    this.setupMapEvents();
-
-    await this.initUI();
-
-    const map = this.mapManager?.getMap();
-    if (map) {
-      const view = map.getView();
-      const center = view.getCenter();
-      if (center) {
-        const [lon, lat] = center;
-        await this.refreshWeather(lat, lon);
-      }
-    }
-
-    // Initialize services that need explicit init
-    await historyService.initialize();
-    alertService.loadLocal();
-
-    log('App initialized');
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Helper methods                                                  */
-  /* ------------------------------------------------------------------ */
-  private async waitForAuth(): Promise<void> {
-    await localAuthService.ready();
-    localAuthService.on('auth:changed', (user: any) => {
-      this.user = user;
-      updateUserUI(user);
-      log('Auth state changed:', user ? `UID: ${user.uid}` : 'signed out');
+// Initialize application
+async function bootstrap() {
+  try {
+    log('Starting Aurafisky (modular architecture)...');
+    uiService.showLoading('Initializing...');
+    
+    await app.init();
+    
+    uiService.hideLoading();
+    log('Aurafisky started successfully');
+    
+    // Show welcome toast
+    uiService.showToast({
+      id: 'welcome',
+      message: 'Welcome to Aurafisky! Click anywhere on the map or search for a city.',
+      type: 'info',
+      duration: 5000,
     });
-  }
-
-  private subscribeToServices(): void {
-    localSyncService.onStatusChange((status: string) =>
-      updateSyncStatus(status)
+  } catch (error) {
+    log('Bootstrap failed:', error);
+    uiService.hideLoading();
+    uiService.showError(
+      'Failed to initialize application. Please refresh the page.',
+      () => window.location.reload()
     );
-    alertService.subscribe(() => {
-      /* alerts updated – hook UI updates here */
-    });
-    historyService.subscribe(() => {
-      /* history updated – hook UI updates here */
-    });
-    entitlementService.subscribe(() => updateProFeatures());
-  }
-
-  private setupMapEvents(): void {
-    const map = this.mapManager?.getMap();
-    if (!map) return;
-    map.on('click', (e: any) => {
-      if (e.originalEvent?.shiftKey) {
-        const coord = map.getCoordinateFromPixel(e.pixel);
-        if (coord) {
-          const [lon, lat] = coord;
-          this.addBookmarkAtLocation(lat, lon);
-        }
-      }
-    });
-  }
-
-  private async initUI(): Promise<void> {
-    this.bookmarkDrawer = new BookmarkDrawer(
-      'bookmarkDrawer',
-      mapController,
-      { getForecast },
-      bookmarkModule
-    );
-    this.bookmarkDrawer.init();
-
-    this.searchBar = new SearchBar(
-      'searchInput',
-      'searchBtn',
-      mapController,
-      { geocode },
-      { getForecast }
-    );
-    this.searchBar.init();
-
-    this.alertPanel = new AlertPanel('alertPanel');
-    this.alertPanel.init();
-
-    this.insightsPanel = new InsightsPanel('insightsPanel');
-    this.insightsPanel.init();
-
-    this.upgradeModal = new UpgradeModal();
-    await this.upgradeModal.init();
-
-    /* expose legacy actions to window for backward‑compat */
-    window.performSearch = this.performSearch.bind(this);
-    window.addBookmark = this.addBookmark.bind(this);
-    window.removeBookmark = this.removeBookmark.bind(this);
-    window.getBookmarks = this.getBookmarks;
-    window.toggleBookmarkDrawer = () => this.bookmarkDrawer?.toggle();
-    window.openUpgradeModal = () => this.upgradeModal?.open();
-    window.signIn = this.signIn.bind(this);
-    window.signOut = this.signOut.bind(this);
-    window.upgradeToPro = this.upgradeToPro.bind(this);
-
-    bookmarkModule.subscribe(() => {
-      this.bookmarkDrawer?.updateLocations?.();
-      this.insightsPanel?.updateLocations?.();
-    });
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Weather handling                                                */
-  /* ------------------------------------------------------------------ */
-  private async refreshWeather(lat: number, lon: number): Promise<void> {
-    try {
-      const data = await getForecast(lat, lon, { units: 'celsius' });
-      this.forecast = data;
-      this.currentLocation = { lat, lon };
-      const locationKey = `${lat.toFixed(4)},${lon.toFixed(4)}`;
-      historyService.triggerSnapshot(lat, lon, locationKey);
-      this.renderForecast(data);
-      log('Weather data updated:', data.current_weather);
-    } catch (err) {
-      log('Weather fetch error', err);
-      showToast('Failed to load weather');
-    }
-  }
-
-  private renderForecast(data: any): void {
-    window.dispatchEvent(new CustomEvent('weather:update', { detail: data }));
-  }
-
-  private async performSearch(query: string): Promise<void> {
-    try {
-      const results = await geocode(query);
-      if (!results.length) {
-        showToast('No results found');
-        return;
-      }
-      const { lat, lon, display_name } = results[0];
-      mapController.setView(lat, lon);
-      await this.refreshWeather(lat, lon);
-      showToast(`Found: ${display_name.split(',')[0]}`);
-    } catch (e) {
-      showToast('Search error');
-      log('Search error', e);
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Bookmark handling                                              */
-  /* ------------------------------------------------------------------ */
-  private async addBookmark(item: any): Promise<void> {
-    const canAdd = await entitlementService.canAddBookmark(
-      bookmarkModule.getCount()
-    );
-    if (!canAdd) {
-      showToast('Free tier limited to 3 bookmarks. Upgrade for unlimited.');
-      this.upgradeModal?.open();
-      return;
-    }
-    const bookmark = await bookmarkModule.add({
-      ...item,
-      name:
-        item.name ?? `Location ${item.lat.toFixed(2)}, ${item.lon.toFixed(2)}`,
-    });
-    showToast(`Saved "${bookmark.name}"`);
-    this.bookmarkDrawer?.render?.();
-    this.updateLocationBookmarkButton();
-  }
-
-  private async removeBookmark(id: string): Promise<void> {
-    await bookmarkModule.remove(id);
-    showToast('Bookmark removed');
-    this.bookmarkDrawer?.render?.();
-    this.updateLocationBookmarkButton();
-  }
-
-  private updateLocationBookmarkButton(): void {
-    if (!this.currentLocation) return;
-    const key = `${this.currentLocation.lat.toFixed(4)},${this.currentLocation.lon.toFixed(4)}`;
-    const exists = bookmarkModule.getAll().some(
-      (b) => `${b.lat.toFixed(4)},${b.lon.toFixed(4)}` === key
-    );
-    // TODO: enable/disable the bookmark‑button in the UI
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Internal helper to keep the map click in sync with bookmarks   */
-  /* ------------------------------------------------------------------ */
-  private async addBookmarkAtLocation(lat: number, lon: number): Promise<void> {
-    await this.addBookmark({ lat, lon });
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Weather update propagation (used by MapController)               */
-  /* ------------------------------------------------------------------ */
-  private handleWeatherUpdate(data: any): void {
-    this.renderForecast(data);
-  }
-
-  /**
-   * Clean up all resources, timers, listeners, and subscriptions.
-   * Call when the app is being torn down (e.g., page unload, auth change).
-   */
-  public destroy(): void {
-    log('Destroying Aurafisky app...');
-
-    // Destroy UI components
-    this.bookmarkDrawer?.destroy();
-    this.searchBar?.destroy();
-    this.alertPanel?.destroy();
-    this.insightsPanel?.destroy();
-    this.upgradeModal?.destroy();
-
-    // Destroy map controller (which destroys MapManager)
-    mapController.destroy();
-
-    // Destroy services
-    localAuthService.destroy();
-    localSyncService.destroy();
-    alertService.destroy();
-    historyService.destroy();
-    weatherCache.destroy(); // from CacheService
-    destroyGeocodeService();
-    destroyWeatherService();
-    destroyFirebaseCore();
-
-    // Clear references
-    this.mapManager = null;
-    this.forecast = null;
-    this.currentLocation = null;
-    this.user = null;
-    this.bookmarkDrawer = null;
-    this.searchBar = null;
-    this.alertPanel = null;
-    this.insightsPanel = null;
-    this.upgradeModal = null;
-
-    log('App destroyed');
   }
 }
 
-/* -------------------------------------------------------------------- */
-/*  Bootstrap the application                                         */
-/* -------------------------------------------------------------------- */
-const appInstance = new App();
-appInstance.init().catch((e) => log('Fatal init error', e));
+// Start when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+  bootstrap();
+}
 
-// Expose for debugging and cleanup
-(window as any).AurafiskyApp = appInstance;
+// Export for debugging
+(window as any).aurafisky = {
+  app,
+  services: {
+    map: mapService,
+    weather: weatherService,
+    geocode: geocodeService,
+    auth: authService,
+    sync: syncService,
+    bookmarks: bookmarkService,
+    alerts: alertService,
+    ui: uiService,
+    particles: particleService,
+    audio: audioService,
+    radar: radarService,
+    entitlement: entitlementService,
+  },
+  eventBus,
+};
+
+export { app };

@@ -414,26 +414,29 @@ function renderDailyBriefing(force = false) {
   const app = appRef || this;
   if (!app) return;
   const data = gatherData();
-  if (!data) return;
-
   const curLang = app.language || (typeof window !== "undefined" && window.app?.language) || detectLocale();
   const dateKey = todayKey();
   const key = briefingStoreKey(locKey(app.selectedName), `${dateKey}_${curLang}`);
+
   let view = null;
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw && !force) view = JSON.parse(raw);
-  } catch {
-    view = null;
-  }
-  if (!view) {
+  if (data) {
+    // Always compute from the live forecast snapshot so temperature, feels-like,
+    // and rain timing stay aligned with the current conditions card below it.
     view = buildBriefingView(data, curLang);
     try {
       localStorage.setItem(key, JSON.stringify(view));
     } catch {
       /* storage full — still render live */
     }
+  } else if (!force) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) view = JSON.parse(raw);
+    } catch {
+      view = null;
+    }
   }
+  if (!view) return;
   renderCard(view);
 }
 

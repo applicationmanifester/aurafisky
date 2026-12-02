@@ -86,7 +86,7 @@ describe("Map mode switching — perceived speed", () => {
 
   test("the crossfade lives in its own guarded method", () => {
     expect(switchModule).toContain("export function crossfadeBasemap(");
-    expect(switchModule).toContain("l.animate?.({ opacity: 0, duration: CROSSFADE_MS })");
+    expect(switchModule).toContain("layers.insertAt(nextPrevIdx + 1, targetGroup)");
     expect(switchModule).toContain(
       "l.animate?.({ opacity: app.mapOpacity ?? 1, duration: CROSSFADE_MS })",
     );

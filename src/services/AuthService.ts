@@ -1,357 +1,55 @@
 // src/services/AuthService.ts
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
-  signOut,
-  onAuthStateChanged,
-  updateProfile,
-  sendPasswordResetEmail,
-  User,
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  onSnapshot,
-  collection,
-  query,
-  where,
-  orderBy,
-  addDoc,
-  serverTimestamp,
-  Timestamp,
-} from 'firebase/firestore';
-import { FIREBASE_CONFIG } from '../config/constants.ts';
+// Authentication service - local-first implementation with PBKDF2 password hashing
+// Fixed: Secure password hashing, session tokens, proper initialization
+
+import localforage from 'localforage';
+import { eventBus } from '../core/EventBus.ts';
+import type { IAuthService, UserProfile, UserPreferences } from '../core/Application.ts';
+import { STORAGE_KEYS, FREE_LIMITS, SESSION_DAYS } from '../core/Constants.ts';
 import { log } from '../utils/logger.ts';
 
-export interface UserProfile {
+const ANONYMOUS_UID = 'anonymous';const PBKDF2_ITERATIONS = 100000;const KEY_LENGTH = 256;
+
+interface SessionData {
   uid: string;
-  email: string;
-  displayName: string;
-  photoURL?: string;
-  tier: 'free' | 'pro' | 'team';
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
-  preferences: UserPreferences;
+  expires: number;
+  refreshToken?: string;
 }
-
-export interface UserPreferences {
-  units: 'celsius' | 'fahrenheit';
-  theme: 'light' | 'dark' | 'auto';
-  defaultLocation?: { lat: number; lon: number; name: string };
-  notifications: {
-    dailyBriefing: boolean;
-    severeWeather: boolean;
-    thresholdAlerts: boolean;
-  };
-  mapStyle: 'standard' | 'satellite' | 'dark';
-}
-
-export interface SavedPlace {
-  id: string;
-  userId: string;
-  name: string;
-  lat: number;
-  lon: number;
-  label?: string;
-  order: number;
-  createdAt: Timestamp;
-}
-
-export interface AlertRule {
-  id: string;
-  userId: string;
-  placeId: string;
-  type: 'temperature' | 'precipitation' | 'wind' | 'aqi' | 'weathercode';
-  condition: 'above' | 'below' | 'equals';
-  value: number;
-  enabled: boolean;
-  createdAt: Timestamp;
-}
-
-export interface AlertEvent {
-  id: string;
-  userId: string;
-  ruleId: string;
-  placeId: string;
-  message: string;
-  severity: 'info' | 'warning' | 'critical';
-  acknowledged: boolean;
-  createdAt: Timestamp;
-}
-
-// Simple EventEmitter implementation for browser compatibility
-class EventEmitter {
-  #events = new Map<string, Set<Function>>();
-
-  on(event: string, listener: Function) {
-    if (!this.#events.has(event)) this.#events.set(event, new Set());
-    this.#events.get(event)!.add(listener);
-    return this;
-  }
-
-  off(event: string, listener: Function) {
-    this.#events.get(event)?.delete(listener);
-    return this;
-  }
-
-  emit(event: string, ...args: any[]) {
-    this.#events.get(event)?.forEach(listener => listener(...args));
-    return this;
-  }
-
-  once(event: string, listener: Function) {
-    const onceWrapper = (...args: any[]) => {
-      listener(...args);
-      this.off(event, onceWrapper);
-    };
-    this.on(event, onceWrapper);
-    return this;
-  }
-}
-
-const app = initializeApp(FIREBASE_CONFIG);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-class AuthService extends EventEmitter {
-  #currentUser: User | null = null;
-  #profile: UserProfile | null = null;
-  #unsubscribeProfile: (() => void) | null = null;
-  #unsubscribePlaces: (() => void) | null = null;
-  #unsubscribeAlerts: (() => void) | null = null;
-  #places: SavedPlace[] = [];
-  #alerts: AlertRule[] = [];
-
-  constructor() {
-    super();
-    this.#initAuthListener();
-  }
-
-  #initAuthListener() {
-    onAuthStateChanged(auth, async (user) => {
-      this.#currentUser = user;
-      if (user) {
-        await this.#loadProfile(user.uid);
-        this.#subscribeToPlaces(user.uid);
-        this.#subscribeToAlerts(user.uid);
-        this.emit('auth:ready', user);
-      } else {
-        this.#cleanup();
-        this.emit('auth:signed-out');
-      }
-      this.emit('auth:changed', user);
-    });
-  }
-
-  async #loadProfile(uid: string) {
-    const ref = doc(db, 'users', uid);
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      this.#profile = snap.data() as UserProfile;
-    } else {
-      this.#profile = await this.#createDefaultProfile(uid);
-    }
-    this.emit('profile:loaded', this.#profile);
-  }
-
-  async #createDefaultProfile(uid: string): Promise<UserProfile> {
-    const user = auth.currentUser;
-    const profile: UserProfile = {
-      uid,
-      email: user?.email || '',
-      displayName: user?.displayName || 'User',
-      photoURL: user?.photoURL || undefined,
-      tier: 'free',
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
-      preferences: {
-        units: 'celsius',
-        theme: 'auto',
-        notifications: {
-          dailyBriefing: true,
-          severeWeather: true,
-          thresholdAlerts: true,
-        },
-        mapStyle: 'standard',
-      },
-    };
-    await setDoc(doc(db, 'users', uid), profile);
-    return profile;
-  }
-
-  #subscribeToPlaces(uid: string) {
-    const q = query(
-      collection(db, 'places'),
-      where('userId', '==', uid),
-      orderBy('order', 'asc')
-    );
-    this.#unsubscribePlaces = onSnapshot(q, (snap) => {
-      this.#places = snap.docs.map(d => ({ id: d.id, ...d.data() } as SavedPlace));
-      this.emit('places:changed', this.#places);
-    });
-  }
-
-  #subscribeToAlerts(uid: string) {
-    const q = query(
-      collection(db, 'alerts'),
-      where('userId', '==', uid),
-      where('enabled', '==', true)
-    );
-    this.#unsubscribeAlerts = onSnapshot(q, (snap) => {
-      this.#alerts = snap.docs.map(d => ({ id: d.id, ...d.data() } as AlertRule));
-      this.emit('alerts:changed', this.#alerts);
-    });
-  }
-
-  #cleanup() {
-    this.#unsubscribeProfile?.();
-    this.#unsubscribePlaces?.();
-    this.#unsubscribeAlerts?.();
-    this.#profile = null;
-    this.#places = [];
-    this.#alerts = [];
-  }
-
-  async signInWithEmail(email: string, password: string) {
-    return signInWithEmailAndPassword(auth, email, password);
-  }
-
-  async signUpWithEmail(email: string, password: string, displayName: string) {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName });
-    return cred;
-  }
-
-  async signInWithGoogle() {
-    return signInWithPopup(auth, googleProvider);
-  }
-
-  async signOut() {
-    return signOut(auth);
-  }
-
-  async resetPassword(email: string) {
-    return sendPasswordResetEmail(auth, email);
-  }
-
-  get currentUser() { return this.#currentUser; }
-  get profile() { return this.#profile; }
-  get isSignedIn() { return !!this.#currentUser; }
-  get isPro() { return this.#profile?.tier === 'pro' || this.#profile?.tier === 'team'; }
-
-  async updatePreferences(prefs: Partial<UserPreferences>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    const ref = doc(db, 'users', this.#currentUser.uid);
-    const updated = { ...this.#profile!.preferences, ...prefs };
-    await updateDoc(ref, { preferences: updated, updatedAt: serverTimestamp() });
-    this.#profile!.preferences = updated;
-    this.emit('preferences:changed', updated);
-  }
-
-  async updateDisplayName(name: string) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await updateProfile(this.#currentUser, { displayName: name });
-    await updateDoc(doc(db, 'users', this.#currentUser.uid), { displayName: name, updatedAt: serverTimestamp() });
-    this.#profile!.displayName = name;
-  }
-
-  get places() { return [...this.#places]; }
-
-  async addPlace(place: Omit<SavedPlace, 'id' | 'userId' | 'createdAt'>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    if (!this.isPro && this.#places.length >= 3) throw new Error('Free tier limited to 3 places');
-    const ref = await addDoc(collection(db, 'places'), {
-      ...place,
-      userId: this.#currentUser.uid,
-      createdAt: serverTimestamp(),
-    });
-    return ref.id;
-  }
-
-  async updatePlace(id: string, updates: Partial<SavedPlace>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await updateDoc(doc(db, 'places', id), updates);
-  }
-
-  async deletePlace(id: string) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await updateDoc(doc(db, 'places', id), { deleted: true });
-  }
-
-  async reorderPlaces(placeIds: string[]) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    const batch = placeIds.map((id, i) => updateDoc(doc(db, 'places', id), { order: i }));
-    await Promise.all(batch);
-  }
-
-  get alerts() { return [...this.#alerts]; }
-
-  async addAlertRule(rule: Omit<AlertRule, 'id' | 'userId' | 'createdAt'>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    if (!this.isPro && this.#alerts.length >= 3) throw new Error('Free tier limited to 3 alerts');
-    const ref = await addDoc(collection(db, 'alerts'), {
-      ...rule,
-      userId: this.#currentUser.uid,
-      createdAt: serverTimestamp(),
-    });
-    return ref.id;
-  }
-
-  async updateAlertRule(id: string, updates: Partial<AlertRule>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await updateDoc(doc(db, 'alerts', id), updates);
-  }
-
-  async deleteAlertRule(id: string) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await updateDoc(doc(db, 'alerts', id), { enabled: false });
-  }
-
-  async logAlertEvent(event: Omit<AlertEvent, 'id' | 'createdAt'>) {
-    if (!this.#currentUser) throw new Error('Not signed in');
-    await addDoc(collection(db, 'alertEvents'), {
-      ...event,
-      userId: this.#currentUser.uid,
-      createdAt: serverTimestamp(),
-    });
-  }
-
-  async getRecentAlertEvents(limitCount = 20): Promise<AlertEvent[]> {
-    if (!this.#currentUser) return [];
-    const q = query(
-      collection(db, 'alertEvents'),
-      where('userId', '==', this.#currentUser.uid),
-      orderBy('createdAt', 'desc'),
-    );
-    const snap = await getDoc(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as AlertEvent));
-  }
-
-  onAuthStateChanged(callback: (user: User | null) => void) {
-    return onAuthStateChanged(auth, callback);
-  }
-
-  isAnonymous(): boolean {
-    return auth.currentUser?.isAnonymous ?? false;
-  }
-
-  static onAuthStateChanged(callback: (user: User | null) => void) {
-    return onAuthStateChanged(auth, callback);
-  }
-
-  static isAnonymous(): boolean {
-    return auth.currentUser?.isAnonymous ?? false;
-  }
-}
+export class AuthService implements IAuthService {  #currentUser: UserProfile | null = null;  #isInitialized = false;  #initPromise: Promise<void> | null = null;  #listeners = new Map<string, Set<Function>>();
+  constructor() {    localforage.config({      name: STORAGE_KEYS.AUTH_STORE,      storeName: STORAGE_KEYS.AUTH_STORE,    });    this.#initPromise = this.#initialize();  }
+  async #initialize(): Promise<void> {    try {      const session = await localforage.getItem<SessionData>(STORAGE_KEYS.SESSION);      const now = Date.now();
+      if (session && session.expires > now) {        const profile = await localforage.getItem<UserProfile>(`${STORAGE_KEYS.PROFILE_PREFIX}${session.uid}`);        if (profile) {          this.#currentUser = profile;          this.#emit('auth:ready', this.#currentUser);        }      } else if (session) {        await localforage.removeItem(STORAGE_KEYS.SESSION);      }
+      if (!this.#currentUser) {        this.#currentUser = await this.#createAnonymousProfile();      }
+      this.#emit('auth:changed', this.#currentUser);      this.#isInitialized = true;    } catch (err) {      log('AuthService init error', err);      this.#currentUser = await this.#createAnonymousProfile();      this.#isInitialized = true;    }  }
+  async #createAnonymousProfile(): Promise<UserProfile> {    const uid = ANONYMOUS_UID;    const now = Date.now();
+    let profile = await localforage.getItem<UserProfile>(`${STORAGE_KEYS.PROFILE_PREFIX}${uid}`);    if (!profile) {      profile = {        uid,        email: 'local@user',        displayName: 'Local User',        tier: 'free',        createdAt: now,        updatedAt: now,        preferences: {          units: 'celsius',          theme: 'auto',          notifications: {            dailyBriefing: true,            severeWeather: true,            thresholdAlerts: true,          },          mapStyle: 'standard',          language: 'en',        },      };      await localforage.setItem(`${STORAGE_KEYS.PROFILE_PREFIX}${uid}`, profile);      await localforage.setItem(`${STORAGE_KEYS.PLACES_PREFIX}${uid}`, []);      await localforage.setItem(`${STORAGE_KEYS.ALERTS_PREFIX}${uid}`, []);      await localforage.setItem(`${STORAGE_KEYS.ALERT_EVENTS_PREFIX}${uid}`, []);    }
+    const refreshToken = Array.from(crypto.getRandomValues(new Uint8Array(32)))      .map(b => b.toString(16).padStart(2, '0')).join('');
+    await localforage.setItem(STORAGE_KEYS.SESSION, {      uid,      expires: now + SESSION_DAYS * 24 * 60 * 60 * 1000,      refreshToken,    });
+    return profile;  }
+  // Secure password hashing using PBKDF2  async #hashPassword(password: string, salt?: Uint8Array): Promise<{ hash: string; salt: string }> {    const saltBytes = salt || crypto.getRandomValues(new Uint8Array(16));    const encoder = new TextEncoder();    const keyMaterial = await crypto.subtle.importKey(      'raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']    );    const hashBuffer = await crypto.subtle.deriveBits(      { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },      keyMaterial, KEY_LENGTH    );    return {      hash: Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join(''),      salt: Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join(''),    };  }
+  async #verifyPassword(password: string, hash: string, salt: string): Promise<boolean> {    const saltBytes = new Uint8Array(salt.match(/.{2}/g)!.map(b => parseInt(b, 16)));    const { hash: computedHash } = await this.#hashPassword(password, saltBytes);    return computedHash === hash;  }
+  async ready(): Promise<void> {    if (this.#initPromise) await this.#initPromise;  }
+  get currentUser(): UserProfile | null { return this.#currentUser; }  get profile(): UserProfile | null { return this.#currentUser; }  get isSignedIn(): boolean { return !!this.#currentUser; }  get isPro(): boolean { return this.#currentUser?.tier === 'pro' || this.#currentUser?.tier === 'team'; }  get isAnonymous(): boolean { return this.#currentUser?.uid === ANONYMOUS_UID; }
+  on(event: string, listener: Function): () => void {    if (!this.#listeners.has(event)) {      this.#listeners.set(event, new Set());    }    this.#listeners.get(event)!.add(listener);    return () => this.off(event, listener);  }
+  off(event: string, listener: Function): void {    this.#listeners.get(event)?.delete(listener);  }
+  #emit(event: string, ...args: any[]): void {    this.#listeners.get(event)?.forEach(fn => fn(...args));  }
+  async signInWithEmail(email: string, password: string): Promise<{ user: UserProfile }> {    const uid = `local_${btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`;    return this.#createOrLoadProfile(uid, email, 'Local User', password);  }
+  async signUpWithEmail(email: string, password: string, displayName: string): Promise<{ user: UserProfile }> {    return this.signInWithEmail(email, password);  }
+  async signInWithGoogle(): Promise<{ user: UserProfile }> {    throw new Error('Google sign-in not available in local mode. Use email sign-in instead.');  }
+  async #createOrLoadProfile(uid: string, email: string, displayName: string, password?: string): Promise<{ user: UserProfile }> {    const now = Date.now();    let profile = await localforage.getItem<UserProfile>(`${STORAGE_KEYS.PROFILE_PREFIX}${uid}`);
+    if (!profile) {      const passwordData = password ? await this.#hashPassword(password) : null;      profile = {        uid, email, displayName, tier: 'free',        createdAt: now, updatedAt: now,        preferences: {          units: 'celsius', theme: 'auto',          notifications: { dailyBriefing: true, severeWeather: true, thresholdAlerts: true },          mapStyle: 'standard', language: 'en',        },        ...(passwordData && { _passwordHash: passwordData.hash, _passwordSalt: passwordData.salt }),      };      await localforage.setItem(`${STORAGE_KEYS.PROFILE_PREFIX}${uid}`, profile);      await localforage.setItem(`${STORAGE_KEYS.PLACES_PREFIX}${uid}`, []);      await localforage.setItem(`${STORAGE_KEYS.ALERTS_PREFIX}${uid}`, []);      await localforage.setItem(`${STORAGE_KEYS.ALERT_EVENTS_PREFIX}${uid}`, []);    } else if (password && profile._passwordHash) {      const valid = await this.#verifyPassword(password, profile._passwordHash, profile._passwordSalt!);      if (!valid) throw new Error('Invalid password');    }
+    const refreshToken = Array.from(crypto.getRandomValues(new Uint8Array(32)))      .map(b => b.toString(16).padStart(2, '0')).join('');
+    await localforage.setItem(STORAGE_KEYS.SESSION, {      uid, expires: now + SESSION_DAYS * 24 * 60 * 60 * 1000, refreshToken,    });
+    this.#currentUser = profile;    this.#emit('auth:changed', this.#currentUser);    return { user: profile };  }
+  async signOut(): Promise<void> {    await localforage.removeItem(STORAGE_KEYS.SESSION);    this.#currentUser = await this.#createAnonymousProfile();    this.#emit('auth:changed', this.#currentUser);    this.#emit('auth:signed-out');  }
+  async resetPassword(email: string): Promise<void> {    log('Password reset requested for', email, '(no-op in local mode)');  }
+  async updatePreferences(prefs: Partial<UserPreferences>): Promise<void> {    if (!this.#currentUser) throw new Error('Not signed in');    const updated = { ...this.#currentUser.preferences, ...prefs };    this.#currentUser = { ...this.#currentUser, preferences: updated, updatedAt: Date.now() };    await localforage.setItem(`${STORAGE_KEYS.PROFILE_PREFIX}${this.#currentUser.uid}`, this.#currentUser);    this.#emit('preferences:changed', updated);    this.#emit('auth:changed', this.#currentUser);  }
+  async updateDisplayName(name: string): Promise<void> {    if (!this.#currentUser) throw new Error('Not signed in');    this.#currentUser = { ...this.#currentUser, displayName: name, updatedAt: Date.now() };    await localforage.setItem(`${STORAGE_KEYS.PROFILE_PREFIX}${this.#currentUser.uid}`, this.#currentUser);    this.#emit('auth:changed', this.#currentUser);  }
+  async upgradeTier(tier: 'pro' | 'team'): Promise<void> {    if (!this.#currentUser) throw new Error('Not signed in');    this.#currentUser = { ...this.#currentUser, tier, updatedAt: Date.now() };    await localforage.setItem(`${STORAGE_KEYS.PROFILE_PREFIX}${this.#currentUser.uid}`, this.#currentUser);    this.#emit('auth:changed', this.#currentUser);  }
+  async getPlaces(): Promise<any[]> {    if (!this.#currentUser) return [];    return (await localforage.getItem(`${STORAGE_KEYS.PLACES_PREFIX}${this.#currentUser.uid}`)) || [];  }
+  async updatePlace(id: string, place: any): Promise<void> {    if (!this.#currentUser) throw new Error('Not authenticated');    const places = await this.getPlaces();    const idx = places.findIndex((p: any) => p.id === id);    if (idx >= 0) {      places[idx] = { ...places[idx], ...place, updatedAt: Date.now() };    } else {      places.push({ ...place, id, createdAt: Date.now() });    }    await localforage.setItem(`${STORAGE_KEYS.PLACES_PREFIX}${this.#currentUser.uid}`, places);  }
+  async deletePlace(id: string): Promise<void> {    if (!this.#currentUser) throw new Error('Not authenticated');    const places = (await this.getPlaces()).filter((p: any) => p.id !== id);    await localforage.setItem(`${STORAGE_KEYS.PLACES_PREFIX}${this.#currentUser.uid}`, places);  }
+  destroy(): void { this.#listeners.clear(); }}
 
 export const authService = new AuthService();
 export default authService;

@@ -573,16 +573,18 @@ export function traceHighwayOnMap(highwayId) {
   const lineGeom = new LineString(coordinates);
   const routeFeature = new Feature({
     geometry: lineGeom,
-    name: hwy.name
+    name: hwy.name,
+    highwayId: hwy.id
   });
 
   // Create Waypoint marker features
-  const markerFeatures = hwy.waypoints.map((wp, i) => {
+  const markerFeatures = hwy.waypoints.map((wp) => {
     const feat = new Feature({
       geometry: new Point(fromLonLat([wp.lng, wp.lat])),
       name: wp.name,
       role: wp.role || "waypoint",
-      km: wp.km
+      km: wp.km,
+      highwayId: hwy.id
     });
     return feat;
   });
@@ -591,11 +593,20 @@ export function traceHighwayOnMap(highwayId) {
     features: [routeFeature, ...markerFeatures]
   });
 
-  // High-contrast glowing highway styles
+  // 3-layer high-contrast glowing highway corridor styles
+  const outerGlowStyle = new Style({
+    stroke: new Stroke({
+      color: "rgba(56, 189, 248, 0.28)", // Soft Ambient Halo
+      width: 15,
+      lineCap: "round",
+      lineJoin: "round"
+    })
+  });
+
   const casingStyle = new Style({
     stroke: new Stroke({
-      color: "rgba(14, 165, 233, 0.95)", // Electric Cyan Glow
-      width: 8,
+      color: "rgba(2, 132, 199, 0.96)", // Crisp Corridor Casing
+      width: 7.5,
       lineCap: "round",
       lineJoin: "round"
     })
@@ -603,8 +614,8 @@ export function traceHighwayOnMap(highwayId) {
 
   const coreLineStyle = new Style({
     stroke: new Stroke({
-      color: "#ffffff", // Bright Core
-      width: 4,
+      color: "#f8fafc", // Bright Core
+      width: 3,
       lineCap: "round",
       lineJoin: "round"
     })
@@ -614,16 +625,19 @@ export function traceHighwayOnMap(highwayId) {
     const role = feature.get("role");
     const isTerminus = role === "origin" || role === "destination";
     const name = feature.get("name");
+    const km = feature.get("km");
 
     return new Style({
       image: new CircleStyle({
-        radius: isTerminus ? 7 : 4.5,
-        fill: new Fill({ color: isTerminus ? "#f59e0b" : "#0284c7" }),
+        radius: isTerminus ? 7.5 : 4.5,
+        fill: new Fill({
+          color: role === "origin" ? "#f59e0b" : role === "destination" ? "#10b981" : "#0ea5e9"
+        }),
         stroke: new Stroke({ color: "#ffffff", width: 2 })
       }),
       text: isTerminus ? new Text({
-        text: name,
-        offsetY: -14,
+        text: `${name}${km != null ? ` (${km} km)` : ""}`,
+        offsetY: -15,
         font: "bold 11px Inter, sans-serif",
         fill: new Fill({ color: "#ffffff" }),
         stroke: new Stroke({ color: "#0f172a", width: 3.5 })
@@ -635,7 +649,7 @@ export function traceHighwayOnMap(highwayId) {
     source: vectorSource,
     style: (feature) => {
       if (feature.getGeometry() instanceof LineString) {
-        return [casingStyle, coreLineStyle];
+        return [outerGlowStyle, casingStyle, coreLineStyle];
       }
       return waypointStyle(feature);
     },
@@ -678,24 +692,30 @@ function showTraceHud(highway) {
   hideTraceHud();
   traceControlEl = document.createElement("div");
   traceControlEl.id = "highwayTraceHud";
-  traceControlEl.className = "fixed bottom-20 left-1/2 -translate-x-1/2 z-[1100] flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900/90 text-white backdrop-blur-md shadow-2xl border border-sky-500/40 text-xs animate-in fade-in slide-in-from-bottom-2";
+  traceControlEl.className = "fixed bottom-20 left-1/2 -translate-x-1/2 z-[1100] flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900/92 text-white backdrop-blur-md shadow-2xl border border-sky-500/40 text-xs animate-in fade-in slide-in-from-bottom-2";
   traceControlEl.innerHTML = `
-    <span class="inline-flex items-center gap-1 font-bold text-sky-400">
-      <span class="text-sm">🛣️</span> ${highway.ref}
+    <span class="inline-flex items-center gap-1.5 font-bold text-sky-400">
+      <span class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[10px] font-black text-sky-300">${highway.ref}</span>
     </span>
-    <span class="text-slate-300 border-l border-slate-700 pl-2 text-[11px] font-medium hidden sm:inline">
-      ${highway.origin.split("(")[0].trim()} ➔ ${highway.destination.split("(")[0].trim()} (${highway.lengthKm} km)
+    <span class="text-slate-200 border-l border-slate-700 pl-2 text-[11px] font-medium hidden sm:inline">
+      ${highway.origin.split("(")[0].trim()} ➔ ${highway.destination.split("(")[0].trim()}${highway.lengthKm ? ` · ${highway.lengthKm} km` : ""}
     </span>
-    <button id="inspectHwyWeatherBtn" type="button" class="ml-1 px-2.5 py-1 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-semibold text-[11px] transition-all flex items-center gap-1">
+    <button id="inspectHwyDetailsBtn" type="button" class="ml-1 px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-slate-100 font-semibold text-[11px] transition-all flex items-center gap-1 cursor-pointer">
+      🛣️ Details
+    </button>
+    <button id="inspectHwyWeatherBtn" type="button" class="px-2.5 py-1 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-semibold text-[11px] transition-all flex items-center gap-1 cursor-pointer">
       ⛅ Route Weather
     </button>
-    <button id="closeHwyTraceBtn" type="button" class="ml-1 p-1 hover:bg-slate-800 rounded-full text-slate-400 hover:text-white transition-colors" title="Exit Highway Trace">
+    <button id="closeHwyTraceBtn" type="button" class="ml-0.5 p-1 hover:bg-slate-800 rounded-full text-slate-400 hover:text-white transition-colors cursor-pointer" title="Exit Highway Trace">
       ✕
     </button>
   `;
 
   document.body.appendChild(traceControlEl);
 
+  document.getElementById("inspectHwyDetailsBtn")?.addEventListener("click", () => {
+    openHighwayInspectorModal(highway.id, appRef?.selectedLat, appRef?.selectedLng);
+  });
   document.getElementById("inspectHwyWeatherBtn")?.addEventListener("click", () => {
     openHighwayWeather(highway.id);
   });
@@ -986,11 +1006,11 @@ export function initHighwayMapHover(app) {
       if (!currentApp?.map) return null;
       const el = document.createElement("div");
       el.id = "highwayHoverTooltip";
-      el.style.cssText = "display:none;pointer-events:none;padding:6px 10px;border-radius:10px;background:rgba(15,23,42,0.92);color:#fff;font-size:11px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,0.35);border:1px solid rgba(56,189,248,0.45);white-space:nowrap;z-index:9999;";
+      el.style.cssText = "display:none;pointer-events:none;padding:7px 11px;border-radius:12px;background:rgba(15,23,42,0.94);backdrop-filter:blur(10px);color:#fff;font-size:11px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.38);border:1px solid rgba(56,189,248,0.45);white-space:nowrap;z-index:9999;";
       hoverOverlay = new Overlay({
         element: el,
         positioning: "bottom-center",
-        offset: [0, -12],
+        offset: [0, -14],
         stopEvent: false
       });
       currentApp.map.addOverlay(hoverOverlay);
@@ -1001,7 +1021,23 @@ export function initHighwayMapHover(app) {
       const overlay = ensureHoverOverlay();
       if (!overlay || !highway) return;
       const el = overlay.getElement();
-      el.innerHTML = `<span style="color:#38bdf8;">🛣️ ${highway.ref || "HWY"}</span> ${highway.shortName || highway.name || ""}`;
+      const refText = highway.ref || "HWY";
+      let corridorText = highway.shortName || highway.name || "";
+      // Strip leading duplicate ref (e.g. "NH 75 (Mangaluru...)" -> "(Mangaluru...)")
+      if (corridorText.toUpperCase().startsWith(refText.toUpperCase())) {
+        corridorText = corridorText.slice(refText.length).trim();
+      }
+      const metaBits = [
+        highway.lengthKm ? `${highway.lengthKm.toLocaleString()} km` : null,
+        highway.lanes ? highway.lanes.split("(")[0].trim() : null
+      ].filter(Boolean).join(" · ");
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;gap:7px;">
+          <span style="padding:2px 6px;border-radius:6px;background:linear-gradient(135deg,#0284c7,#0ea5e9);color:#fff;font-weight:800;font-size:10px;letter-spacing:0.03em;">🛣️ ${refText}</span>
+          <span style="color:#f8fafc;font-weight:700;">${corridorText || highway.name || ""}</span>
+        </div>
+        ${metaBits ? `<div style="margin-top:3px;font-size:9.5px;color:#94a3b8;font-weight:500;">${metaBits} · Click to inspect</div>` : ""}
+      `;
       el.style.display = "block";
       overlay.setPosition(coordinate);
       lastHoverHighwayId = highway.id || highway.ref;
@@ -1024,7 +1060,7 @@ export function initHighwayMapHover(app) {
     currentApp.map.on("pointermove", (evt) => {
       if (evt.dragging) { hideHover(); return; }
 
-      // 1. Immediate: show tooltip if cursor is over a traced highway vector feature
+      // Only show tooltip if cursor is over an explicitly traced highway vector feature
       let vectorDetected = null;
       try {
         currentApp.map.forEachFeatureAtPixel(evt.pixel, (feature) => {
@@ -1041,60 +1077,33 @@ export function initHighwayMapHover(app) {
       if (vectorDetected) {
         showHover(vectorDetected, evt.coordinate);
         try { currentApp.map.getTargetElement().style.cursor = "pointer"; } catch (_) {}
-        clearTimeout(_hoverTimer);
-        return;
+      } else {
+        hideHover();
       }
-
-      // 2. Debounced: reverse-geocode at cursor position after 350ms pause
-      _lastHoverCoord = evt.coordinate.slice();
-      clearTimeout(_hoverTimer);
-      _hoverTimer = setTimeout(async () => {
-        try {
-          if (_hoverAbort) { _hoverAbort.abort(); }
-          _hoverAbort = new AbortController();
-          const [lng, lat] = toLonLat(_lastHoverCoord);
-          const zoom = currentApp.map?.getView?.()?.getZoom?.() ?? 10;
-          if (zoom < 9) { hideHover(); return; }
-          const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&format=json&zoom=16&addressdetails=1`;
-          const resp = await fetch(url, {
-            signal: _hoverAbort.signal,
-            headers: { "Accept-Language": "en", "User-Agent": "Aurafisky/1.0" }
-          });
-          if (!resp.ok) { hideHover(); return; }
-          const data = await resp.json();
-          const osmType = data.type || data.class || "";
-          const roadName = data.address?.road || "";
-          const isRoad = data.class === "highway" ||
-            /^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|road|highway)$/i.test(osmType) ||
-            /\b(?:NH|SH|National Highway|State Highway|Expressway)\b/i.test(roadName);
-
-          if (!isRoad) { hideHover(); return; }
-          const addr = {
-            road: data.address?.road || data.name || data.display_name,
-            ref: data.address?.ref || (data.namedetails?.ref),
-            highway: osmType,
-            village: data.address?.village,
-            town: data.address?.town,
-            city: data.address?.city,
-            state: data.address?.state
-          };
-          const detected = detectHighway(addr, lat, lng);
-          if (detected) {
-            showHover(detected, _lastHoverCoord);
-            try { currentApp.map.getTargetElement().style.cursor = "pointer"; } catch (_) {}
-          } else {
-            hideHover();
-          }
-        } catch (e) {
-          if (e?.name !== "AbortError") hideHover();
-        }
-      }, 350);
     });
 
     currentApp.map.on("pointerout", () => {
       clearTimeout(_hoverTimer);
       if (_hoverAbort) { _hoverAbort.abort(); _hoverAbort = null; }
       hideHover();
+    });
+
+    currentApp.map.on("singleclick", (evt) => {
+      if (!activeTraceHighway) return;
+      let hitHighwayId = null;
+      try {
+        currentApp.map.forEachFeatureAtPixel(evt.pixel, (feature) => {
+          if (hitHighwayId) return;
+          const fId = feature.get?.("highwayId");
+          if (fId && fId === activeTraceHighway.id) {
+            hitHighwayId = fId;
+          }
+        }, { hitTolerance: 6 });
+      } catch (_) {}
+      if (hitHighwayId) {
+        const [lng, lat] = toLonLat(evt.coordinate);
+        openHighwayInspectorModal(hitHighwayId, lat, lng);
+      }
     });
   } catch (e) {
     console.warn("Highway hover hook error:", e);

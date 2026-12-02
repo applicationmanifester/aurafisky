@@ -94,15 +94,15 @@ describe("User Profile Avatar & Compact Mode Removal", () => {
   });
 
   describe("My Location Button and Workbox resilience", () => {
-    it("should configure #myLocationBtn with orange color and orange circular outline", () => {
+    it("should configure #myLocationBtn with teal color and circular outline", () => {
       const html = fs.readFileSync("index.html", "utf-8");
       expect(html).toContain('id="myLocationBtn"');
-      expect(html).toContain('border-orange-500');
-      expect(html).toContain('text-orange-500');
+      expect(html).toContain('border-teal-600/60');
+      expect(html).toContain('text-teal-600');
 
       const polishCss = fs.readFileSync("css/aura-polish.css", "utf-8");
       expect(polishCss).toContain('#myLocationBtn');
-      expect(polishCss).toContain('border: 1.5px solid #f97316');
+      expect(polishCss).toContain('border: 1.5px solid rgba(13, 148, 136, 0.7)');
       expect(polishCss).toContain('border-radius: 9999px');
     });
 

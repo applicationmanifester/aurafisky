@@ -1558,9 +1558,9 @@ a svg,
   min-width: 38px !important;
   min-height: 38px !important;
   border-radius: 9999px !important;
-  border: 1.5px solid #f97316 !important;
-  color: #f97316 !important;
-  background: rgba(249, 115, 22, 0.08) !important;
+  border: 1.5px solid rgba(13, 148, 136, 0.7) !important;
+  color: #0d9488 !important;
+  background: rgba(13, 148, 136, 0.08) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1568,25 +1568,26 @@ a svg,
   transition: all 0.2s ease !important;
 }
 #myLocationBtn:hover {
-  background: rgba(249, 115, 22, 0.18) !important;
+  background: rgba(13, 148, 136, 0.18) !important;
+  border-color: #0d9488 !important;
 }
 #myLocationBtn svg {
   width: 18px !important;
   height: 18px !important;
-  color: #f97316 !important;
-  stroke: #f97316 !important;
+  color: #0d9488 !important;
+  stroke: #0d9488 !important;
 }
 .dark #myLocationBtn {
-  border-color: #fb923c !important;
-  color: #fb923c !important;
-  background: rgba(249, 115, 22, 0.15) !important;
+  border-color: rgba(20, 184, 166, 0.7) !important;
+  color: #14b8a6 !important;
+  background: rgba(20, 184, 166, 0.12) !important;
 }
 .dark #myLocationBtn:hover {
-  background: rgba(249, 115, 22, 0.25) !important;
+  background: rgba(20, 184, 166, 0.22) !important;
 }
 .dark #myLocationBtn svg {
-  color: #fb923c !important;
-  stroke: #fb923c !important;
+  color: #14b8a6 !important;
+  stroke: #14b8a6 !important;
 }
 #profileBtn {
   width: clamp(34px, 4.8vw, 40px);

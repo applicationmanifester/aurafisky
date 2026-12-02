@@ -1,10 +1,15 @@
 import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
     base: './',
+    resolve: {      alias: {        '@modules': path.resolve(__dirname, 'modules'),      },    },
     define: {
       '__FIREBASE_API_KEY__': JSON.stringify(env.VITE_FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || ''),
       '__FCM_VAPID_KEY__': JSON.stringify(env.VITE_FCM_VAPID_KEY || process.env.VITE_FCM_VAPID_KEY || ''),
@@ -56,7 +61,7 @@ export default defineConfig(({ mode }) => {
           ],
           // Heavy features (aura, routes, timeMachine, compareCities) are
           // dynamically imported from registry.js — no eager chunk.
-          'app-core': ['./app.js']
+          'app-core': ['./src/main.ts']
         },
         chunkFileNames: 'assets/js/[name]-[hash].js',
         entryFileNames: 'assets/js/[name]-[hash].js',

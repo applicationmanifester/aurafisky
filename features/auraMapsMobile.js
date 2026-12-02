@@ -411,21 +411,8 @@ export class AuraMobileController {
       }
     });
 
-    // Chevron minimize button: toggle peek <-> full on mobile, toggle minimize on desktop
-    minBtn?.addEventListener('click', (e) => {
-      if (!isMobileLayout()) {
-        // On desktop, allow normal app.toggleMinimizeWeatherPanel to run without interference
-        return;
-      }
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      this._haptic('selection');
-      if (this.sheetState === 'full' || panel.classList.contains('sheet-full')) {
-        this.snapSheet('peek');
-      } else {
-        this.snapSheet('full');
-      }
-    });
+    // Chevron minimize button is handled by app.toggleMinimizeWeatherPanel()
+    // (avoiding a duplicate listener that previously toggled peek <-> full twice per tap).
 
     // Expand bottom sheet on mobile when tapping location name, weather badge, or Aura card
     const expandTargets = [

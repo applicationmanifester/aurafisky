@@ -84,6 +84,14 @@ import { isMobileLayout } from "./features/breakpoints.js";
 //   The requested module '.../localforage.js' does not provide an export
 //   named 'default'
 import localforage from "localforage";
+
+// Configure localforage IndexedDB store name/version for offline persistence.
+localforage.config({
+  name: "aurafisky",
+  version: 1,
+  storeName: "aurafisky_store",
+  description: "Aurafisky offline cache (forecasts, geocode LRU, bookmarks)",
+});
 import DOMPurify from "dompurify";
 import {
   forecastStore,
@@ -112,6 +120,7 @@ import './modules/dom-utils.js';
 import './modules/toast.js';
 import './src/icons.js';
 import { initFeatures, initHeavyFeatures } from './features/registry.js';
+import * as ensembleModule from './features/ensemble.js';
 import { initWebVitals } from './features/analytics.js';
 import { init as initErrorHandler } from './features/errorHandler.js';
 import { HapticEngine } from './modules/haptics.js';
@@ -202,7 +211,8 @@ class AurafiskyApp {
       appId: "1:206842187982:web:994268ad1fa6290b45409f",
       storageBucket: "aurafisky.firebasestorage.app",
       // Injected at build time from VITE_FIREBASE_API_KEY (see vite.config.js
-      // `define` + .env.example)
+      // `define` + .env.example). Empty strings gracefully disable cloud sync
+      // and auth in initFirebase() during local development.
       apiKey: typeof __FIREBASE_API_KEY__ !== "undefined" ? __FIREBASE_API_KEY__ : "",
       authDomain: "aurafisky.firebaseapp.com",
       messagingSenderId: "206842187982",
@@ -1361,7 +1371,7 @@ class AurafiskyApp {
         layers: [],
         // Balance HTTP/2 stream throughput against main-thread vector tile decode
         // so the visible viewport tiles finish cleanly without over-queuing.
-        maxTilesLoading: 32,
+        maxTilesLoading: 96,
         view: new View({
           center: initialView.center,
           zoom: initialView.zoom,
@@ -1440,6 +1450,7 @@ class AurafiskyApp {
       // a blank canvas if OpenFreeMap vector PBF tiles stall or take many seconds.
       const instantLightTile = new TileLayer({
         visible: true,
+        preload: 2,
         source: new XYZ({
           url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
           maxZoom: 19,
@@ -1451,6 +1462,7 @@ class AurafiskyApp {
       });
       const instantDarkTile = new TileLayer({
         visible: true,
+        preload: 2,
         className: "ol-dark-tile",
         source: new XYZ({
           url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -1861,6 +1873,9 @@ class AurafiskyApp {
                 l.setOpacity?.(0);
                 l.setVisible?.(true);
                 l.setZIndex?.(1 + i);
+                if (l instanceof TileLayer && typeof l.setPreload === "function") {
+                  l.setPreload(2);
+                }
                 if (typeof l.render === "function" && typeof l.getSource?.()?.getTileGrid !== "function") {
                   const origRender = l.render.bind(l);
                   l.render = (frameState) => {
@@ -1893,13 +1908,15 @@ class AurafiskyApp {
                 const src = vtLayer?.getSource?.();
                 if (!src || trackedSources.has(src)) return;
                 trackedSources.add(src);
-                src.on("tileloadend", (evt) => {
+                const markTileSettled = (evt) => {
                   const tc = evt?.tile?.tileCoord;
                   if (tc && tc.length >= 3) {
                     loadedTileKeys.add(`${tc[0]}/${tc[1]}/${tc[2]}`);
                   }
                   maybePromote();
-                });
+                };
+                src.on("tileloadend", markTileSettled);
+                src.on("tileloaderror", markTileSettled);
               });
               this.map?.on?.("moveend", onMoveEnd);
               this.map?.render();
@@ -3772,6 +3789,11 @@ class AurafiskyApp {
     };
     document.addEventListener("click", this._boundDocClick);
 
+    // ── AudioContext: defer creation until first user gesture (per browser autoplay policy) ──
+    this._boundAudioGesture = () => this.ensureAudioContext();
+    document.addEventListener("pointerdown", this._boundAudioGesture, { once: true });
+    document.addEventListener("keydown", this._boundAudioGesture, { once: true });
+
     // ── Pull-to-refresh: detect downward swipe on app header/body (not map) ──
     this._pullStartY = 0;
     this._pullActive = false;
@@ -4584,11 +4606,14 @@ class AurafiskyApp {
             <span class="font-semibold text-slate-800 dark:text-slate-200 truncate select-text cursor-text" title="${stateVal}">${stateVal}</span>
           </div>
           ${roadDisplay ? `
-          <div class="col-span-2 flex flex-col min-w-0 select-text pt-1 border-t border-slate-200/50 dark:border-slate-700/40">
-            <span class="text-[8.5px] uppercase font-bold text-slate-400 tracking-wider select-text">Road / Highway</span>
+          <div class="col-span-2 flex flex-col min-w-0 select-text pt-1.5 border-t border-slate-200/50 dark:border-slate-700/40">
+            <div class="flex items-center justify-between gap-1.5 mb-0.5">
+              <span class="text-[8.5px] uppercase font-bold text-slate-400 tracking-wider select-text">Road / Highway</span>
+              ${detectedHwy?.lanes || detectedHwy?.lengthKm ? `<span class="text-[9px] font-medium text-sky-600 dark:text-sky-400 truncate">${[detectedHwy.lanes?.split("(")[0].trim(), detectedHwy.lengthKm ? `${detectedHwy.lengthKm} km` : null].filter(Boolean).join(" · ")}</span>` : ''}
+            </div>
             <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span class="font-semibold text-slate-800 dark:text-slate-200 truncate select-text cursor-text" title="${this._escapeHtml(roadDisplay)}">🛣️ ${this._escapeHtml(roadDisplay)}</span>
-              ${detectedHwy ? `<button type="button" onclick="window.traceHighwayOnMap?.('${detectedHwy.id}')" class="text-[9.5px] text-teal-600 dark:text-teal-400 font-bold hover:underline flex-shrink-0 cursor-pointer">Trace Corridor ➔</button>` : ''}
+              ${detectedHwy ? `<div class="flex items-center gap-1.5 flex-shrink-0"><button type="button" onclick="window.openHighwayInspectorModal?.('${detectedHwy.id}', ${effLat}, ${effLng})" class="text-[9.5px] text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer">Inspect</button><span class="text-slate-300 dark:text-slate-600">·</span><button type="button" onclick="window.traceHighwayOnMap?.('${detectedHwy.id}')" class="text-[9.5px] text-teal-600 dark:text-teal-400 font-bold hover:underline cursor-pointer">Trace ➔</button></div>` : ''}
             </div>
           </div>
           ` : ''}
@@ -5767,6 +5792,17 @@ class AurafiskyApp {
 
     // Weather type display (emoji — consistent with share/hourly/bookmark surfaces)
     this.$.panelIcon.textContent = weather.icon;
+    const tempCard = document.getElementById("mainTempCard");
+    if (tempCard) {
+      tempCard.classList.remove("cond-sunny", "cond-cloudy", "cond-rainy", "cond-stormy", "cond-snow");
+      const wc = Number(weather.weatherCode ?? 0);
+      let condClass = "cond-cloudy";
+      if ([95, 96, 99].includes(wc)) condClass = "cond-stormy";
+      else if ([71, 73, 75, 77, 85, 86].includes(wc)) condClass = "cond-snow";
+      else if ((weather.precipitation ?? 0) > 0 || [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(wc)) condClass = "cond-rainy";
+      else if (wc === 0 || wc === 1) condClass = "cond-sunny";
+      tempCard.classList.add(condClass);
+    }
     this.$.panelTemp.textContent = WeatherService.formatTemp(
       weather.temperature,
     );
@@ -9037,9 +9073,12 @@ class AurafiskyApp {
       window.removeEventListener("resize", this._wallpaperResize);
       this._wallpaperResize = null;
     }
+    const dpr = window.devicePixelRatio || 1;
     this._wallpaperResize = () => {
-      canvas.width = canvas.offsetWidth;
-      canvas.height = canvas.offsetHeight;
+      canvas.width = Math.round(canvas.offsetWidth * dpr);
+      canvas.height = Math.round(canvas.offsetHeight * dpr);
+      const ctx = canvas.getContext("2d");
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     this._wallpaperResize();
     window.addEventListener("resize", this._wallpaperResize);
@@ -9704,6 +9743,23 @@ class AurafiskyApp {
   // ================================================================
 
   /**
+   * Lazily creates/resumes the Web Audio Context on first user gesture.
+   * Browsers block AudioContext creation until a gesture occurs, so we
+   * defer initialization rather than constructing it eagerly at load.
+   */
+  ensureAudioContext() {
+    if (this.audioContext) return;
+    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.audioContext.state === "suspended") {
+      this.audioContext.resume().catch(() => {});
+    }
+    // Wire the shared context into the haptics engine
+    if (typeof this.hapticEngine?.setAudioContext === "function") {
+      this.hapticEngine.setAudioContext(this.audioContext);
+    }
+  }
+
+  /**
    * Toggles the wallpaper ambient soundscape. Reuses the app's existing
    * procedural audio synthesizer but drives it from the wallpaper's weather.
    */
@@ -9713,12 +9769,7 @@ class AurafiskyApp {
       // Remember the app soundscape state so leaving wallpaper restores it
       this.wallpaperSoundWasPlayingBefore = this.audioActive;
       this.audioActive = true;
-      if (!this.audioContext) {
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (this.audioContext.state === "suspended") {
-        this.audioContext.resume().catch(() => {});
-      }
+      this.ensureAudioContext();
       // Drive the synthesizer from the wallpaper's weather
       if (this.wallpaperWeatherData) {
         const weather = WeatherService.getHourlyAtIndex(
@@ -10195,6 +10246,8 @@ class AurafiskyApp {
     }
     document.removeEventListener("keydown", this._boundKeydown);
     document.removeEventListener("click", this._boundDocClick);
+    document.removeEventListener("pointerdown", this._boundAudioGesture);
+    document.removeEventListener("keydown", this._boundAudioGesture);
     window.removeEventListener("online", this._boundOnline);
     window.removeEventListener("offline", this._boundOffline);
     window.removeEventListener("resize", this._boundResize);
@@ -10240,6 +10293,21 @@ class AurafiskyApp {
     if (this._navWatchId != null) navigator.geolocation.clearWatch(this._navWatchId);
     if (this._terminatorTimer) clearInterval(this._terminatorTimer);
     if (this._panelClockTimer) clearInterval(this._panelClockTimer);
+    // ── Bookmark markers cleanup (Fix 3.3) ──
+    if (this.bookmarkMarkers && this.bookmarkMarkers.length) {
+      this.bookmarkMarkers.forEach((m) => {
+        try { if (m && m.element && m.element.parentNode) m.element.parentNode.removeChild(m.element); } catch (_) {}
+        try { if (this.map && m.remove) this.map.removeLayer(m); } catch (_) {}
+      });
+      this.bookmarkMarkers = [];
+    }
+    // ── Ensemble worker termination (Fix 2.3) ──
+    if (typeof window !== "undefined" && window.Worker) {
+      try {
+        const mod = typeof ensembleModule !== "undefined" ? ensembleModule : null;
+        if (mod && typeof mod.destroy === "function") mod.destroy();
+      } catch (_) {}
+    }
   }
 
   openPlainPromptWeatherCard() {
@@ -10921,17 +10989,10 @@ class AurafiskyApp {
       this.$.nowcastBars.innerHTML = nowcast.intervals
         .map((interval) => {
           const heightPx = Math.max(4, Math.min(36, Math.round(((interval.mm || 0) / maxMm) * 36)));
-          let colorClass = "bg-slate-200 dark:bg-slate-700";
-          if (interval.intensity === "heavy") {
-            colorClass = "bg-indigo-600 dark:bg-indigo-500";
-          } else if (interval.intensity === "moderate") {
-            colorClass = "bg-blue-500 dark:bg-blue-400";
-          } else if (interval.intensity === "light") {
-            colorClass = "bg-sky-400 dark:bg-sky-400";
-          }
+          const intensity = interval.intensity || "none";
           const label = interval.label === "Now" ? nowWord : interval.label;
-          const intensityWord = trWord(interval.intensity);
-          return `<div class="flex-1 rounded-sm transition-all duration-300 ${colorClass}" style="height: ${heightPx}px" title="${label}: ${(interval.mm || 0).toFixed(2)} mm (${interval.prob}% ${chanceWord})" role="img" aria-label="${label}: ${intensityWord} ${precipWord}"></div>`;
+          const intensityWord = trWord(intensity);
+          return `<div class="nowcast-bar" data-intensity="${intensity}" style="height: ${heightPx}px" title="${label}: ${(interval.mm || 0).toFixed(2)} mm (${interval.prob}% ${chanceWord})" role="img" aria-label="${label}: ${intensityWord} ${precipWord}"></div>`;
         })
         .join("");
     }
@@ -13552,6 +13613,10 @@ class AurafiskyApp {
     const elevHint = document.getElementById("mapModeElevationHint");
     if (elevHint) {
       elevHint.classList.toggle("hidden", !isElevationActive);
+    }
+    const elevBadge = document.getElementById("elevationWarningBadge");
+    if (elevBadge) {
+      elevBadge.classList.toggle("visible", Boolean(isElevationActive && !isTempActive));
     }
 
     const pillIcon = document.getElementById("mapLegendPillIcon");

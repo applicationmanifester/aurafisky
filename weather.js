@@ -35,6 +35,9 @@ const WeatherService = (() => {
   const _geocodingCache = new Map();
   const REQUEST_CACHE_TTL = 300000;
   const MAX_CACHE_SIZE = 50;
+  // Separate map for in-flight promises: concurrent callers await the same
+  // network request instead of each receiving a raw Promise object instead of data.
+  const _inFlightCache = new Map();
 
   function _setCache(key, value) {
     if (_requestCache.size >= MAX_CACHE_SIZE) {
@@ -47,6 +50,7 @@ const WeatherService = (() => {
 
   function _cacheKey(url, options = {}) {
     // Include all request-determining params in key to avoid collisions
+    if (!options || Object.keys(options).length === 0) return url;
     return url + '|' + JSON.stringify(options);
   }
 
@@ -86,25 +90,38 @@ const WeatherService = (() => {
     };
   }
 
+  /**
+   * Fetch with deduplication + TTL cache.
+   * Concurrent callers for the same key share a single in-flight promise.
+   * Resolved data is cached separately with a timestamp; stale entries are evicted on read.
+   */
   async function _cachedFetch(url, fetchFn, ttl = REQUEST_CACHE_TTL, options = {}) {
     const key = _cacheKey(url, options);
+
+    // Return resolved cached data if still fresh.
     const cached = _requestCache.get(key);
     if (cached) {
       if (Date.now() - cached.ts < ttl) return cached.data;
       _requestCache.delete(key);
     }
-    // Store promise IMMEDIATELY so concurrent callers share it (fixes race condition)
+
+    // If a request is already in flight for this key, return that same promise.
+    const inFlight = _inFlightCache.get(key);
+    if (inFlight) return inFlight;
+
     const promise = fetchFn()
       .then((data) => {
+        _inFlightCache.delete(key);
         _setCache(key, { data, ts: Date.now() });
         return data;
       })
       .catch((err) => {
+        _inFlightCache.delete(key);
         _requestCache.delete(key);
         throw err;
       });
-    // Store the promise itself as cached data so concurrent callers receive the same promise
-    _setCache(key, { data: promise, ts: Date.now() });
+
+    _inFlightCache.set(key, promise);
     return promise;
   }
 
@@ -248,19 +265,22 @@ const WeatherService = (() => {
    * @returns {Promise<Object>} Parsed weather data
    */
   async function fetchForecast(lat, lng, retries = 3, signal, options = {}) {
-    const round = (v) => v.toFixed(4);
+    const round = (v) => Number(v).toFixed(4);
     const cacheKey = `${FORECAST_URL}?latitude=${round(lat)}&longitude=${round(lng)}&past_days=${PAST_DAYS}&forecast_days=${FORECAST_DAYS}&timezone=auto`;
-    let staleData = null;
-    if (_requestCache.has(cacheKey)) {
-      const entry = _requestCache.get(cacheKey);
-      if (entry) {
-        if (Date.now() - entry.ts < REQUEST_CACHE_TTL) {
-          return entry.data instanceof Promise ? await entry.data : entry.data;
-        }
-        if (entry.data && !(entry.data instanceof Promise) && entry.data.hourly?.time) {
-          staleData = entry.data;
-        }
-      }
+
+    const cachedEntry = _requestCache.get(cacheKey);
+    const staleData =
+      cachedEntry &&
+      cachedEntry.data &&
+      !(cachedEntry.data instanceof Promise) &&
+      cachedEntry.data.hourly?.time
+        ? cachedEntry.data
+        : null;
+
+    if (cachedEntry && Date.now() - cachedEntry.ts < REQUEST_CACHE_TTL) {
+      return cachedEntry.data instanceof Promise
+        ? await cachedEntry.data
+        : cachedEntry.data;
     }
 
     const guard = typeof globalThis !== "undefined" ? globalThis.OpenMeteoGuard : null;
@@ -276,7 +296,7 @@ const WeatherService = (() => {
       );
     }
 
-    const fetchPromise = (async () => {
+    const executeFetch = async () => {
       // Extended variable set: everything the device-adaptive weather card
       // displays (sunshine duration, storm potential, freezing level, gust
       // maxima, dominant wind, daylight). If the API ever rejects an unknown
@@ -365,13 +385,15 @@ const WeatherService = (() => {
               timeoutErr.name = "TimeoutError";
               throw timeoutErr;
             }
+            if (signal?.aborted) {
+              fetchErr.noRetry = true;
+            }
             throw fetchErr;
           } finally {
             cleanup();
           }
+
           if (!response.ok) {
-            // Only on 400 (Bad Request): fallback to legacy non-extended parameter set.
-            // On 503/502/429 (Server Overload), retrying the same payload with extended=false is wasteful.
             if (useExtended && response.status === 400) {
               useExtended = false;
               params = buildParams(false);
@@ -392,11 +414,12 @@ const WeatherService = (() => {
             }
             throw err;
           }
+
           const data = await response.json();
-          if (!data.hourly?.time || !data.daily)
+          if (!data.hourly?.time || !data.daily) {
             throw new Error("Unexpected format");
+          }
           guard?.clearOpenMeteoRateLimit?.();
-          _setCache(cacheKey, { data, ts: Date.now() });
           return data;
         } catch (err) {
           if (attempt < retries && !err.noRetry && err.status !== 429) {
@@ -409,20 +432,22 @@ const WeatherService = (() => {
             }
             await new Promise((r) => setTimeout(r, delay));
           } else {
-            if (staleData) {
-              console.warn("Weather API rate-limited (429) or unavailable; falling back to cached forecast.", err);
-              _setCache(cacheKey, { data: staleData, ts: Date.now() - (REQUEST_CACHE_TTL - 60000) });
-              return staleData;
-            }
-            _requestCache.delete(cacheKey);
             throw err;
           }
         }
       }
-    })();
+    };
 
-    _setCache(cacheKey, { data: fetchPromise, ts: Date.now() });
-    return await fetchPromise;
+    try {
+      return await _cachedFetch(cacheKey, executeFetch, REQUEST_CACHE_TTL);
+    } catch (err) {
+      if (staleData && !signal?.aborted) {
+        console.warn("Weather API rate-limited (429) or unavailable; falling back to cached forecast.", err);
+        _setCache(cacheKey, { data: staleData, ts: Date.now() - (REQUEST_CACHE_TTL - 60000) });
+        return staleData;
+      }
+      throw err;
+    }
   }
 
   /**
@@ -2497,11 +2522,12 @@ const WeatherService = (() => {
   //  PREDICTIVE ARRIVAL (upwind query)
   //  ================================================================
 
-  function getUpwindPoint(lat, lng, windDirection, hours = 2) {
+  function getUpwindPoint(lat, lng, windDirection, windSpeedKmh = null, hours = 2) {
     if (windDirection == null) return null;
     const speedKmhPerDegree = 111.32;
     const theta = ((windDirection - 180) * Math.PI) / 180;
-    const distance = hours * 20; // assume 20 km/h avg wind travel
+    const speed = windSpeedKmh != null ? windSpeedKmh : 20; // fall back to 20 km/h only if unknown
+    const distance = hours * speed;
     const dLat = (distance / speedKmhPerDegree) * Math.cos(theta);
     const dLng =
       (distance / (speedKmhPerDegree * Math.cos((lat * Math.PI) / 180))) *
@@ -2516,19 +2542,32 @@ const WeatherService = (() => {
   function getConfidenceBands(data, window = 5) {
     if (!data?.hourly?.temperature_2m) return null;
     const t = data.hourly.temperature_2m;
-    const bands = [];
-    for (let i = 0; i < t.length; i++) {
+    const n = t.length;
+    const bands = new Array(n);
+    // Prefix sums for O(1) window mean/variance queries
+    const prefixSum = new Array(n + 1).fill(0);
+    const prefixSq = new Array(n + 1).fill(0);
+    const prefixCnt = new Array(n + 1).fill(0);
+    for (let i = 0; i < n; i++) {
+      const v = t[i];
+      const valid = v != null;
+      prefixSum[i + 1] = prefixSum[i] + (valid ? v : 0);
+      prefixSq[i + 1] = prefixSq[i] + (valid ? v * v : 0);
+      prefixCnt[i + 1] = prefixCnt[i] + (valid ? 1 : 0);
+    }
+    for (let i = 0; i < n; i++) {
       const start = Math.max(0, i - window);
-      const end = Math.min(t.length, i + window + 1);
-      const slice = t.slice(start, end).filter((v) => v != null);
-      if (slice.length < 3) {
-        bands.push(null);
+      const end = Math.min(n, i + window + 1);
+      const cnt = prefixCnt[end] - prefixCnt[start];
+      if (cnt < 3) {
+        bands[i] = null;
         continue;
       }
-      const mean = slice.reduce((a, b) => a + b, 0) / slice.length;
-      const variance =
-        slice.reduce((s, v) => s + (v - mean) ** 2, 0) / slice.length;
-      bands.push(Math.sqrt(variance));
+      const sum = prefixSum[end] - prefixSum[start];
+      const sumSq = prefixSq[end] - prefixSq[start];
+      const mean = sum / cnt;
+      const variance = sumSq / cnt - mean * mean;
+      bands[i] = Math.sqrt(Math.max(0, variance));
     }
     return bands;
   }
@@ -2540,21 +2579,28 @@ const WeatherService = (() => {
   function computeDiurnalBias(data, utcOffsetSeconds = 0) {
     if (!data?.hourly?.temperature_2m) return null;
     const h = data.hourly;
-    const biasByHour = {};
+    // Group temperatures by local hour (adjusted by UTC offset)
+    const offsetHours = (utcOffsetSeconds || 0) / 3600;
+    const byHour = {};
     for (let i = 0; i < h.time.length; i++) {
       if (h.temperature_2m[i] == null) continue;
       const parts = h.time[i].split("T");
       if (parts.length < 2) continue;
-      const hour = parseInt(parts[1].split(":")[0], 10);
-      if (isNaN(hour)) continue;
-      if (!biasByHour[hour]) biasByHour[hour] = [];
-      biasByHour[hour].push(h.temperature_2m[i]);
+      const utcHour = parseInt(parts[1].split(":")[0], 10);
+      if (isNaN(utcHour)) continue;
+      const localHour = ((utcHour + offsetHours) % 24 + 24) % 24;
+      if (!byHour[localHour]) byHour[localHour] = [];
+      byHour[localHour].push(h.temperature_2m[i]);
     }
+    // Compute per-hour deviation from daily mean (the diurnal pattern)
+    const allVals = Object.values(byHour).flat();
+    if (allVals.length === 0) return null;
+    const dailyMean = allVals.reduce((a, b) => a + b, 0) / allVals.length;
     const result = {};
-    for (const [hour, vals] of Object.entries(biasByHour)) {
+    for (const [hour, vals] of Object.entries(byHour)) {
       if (vals.length >= 3) {
         const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-        result[hour] = avg;
+        result[hour] = avg - dailyMean; // deviation from daily mean
       }
     }
     return result;
@@ -2562,11 +2608,8 @@ const WeatherService = (() => {
 
   function correctTemperature(temp, hour, biasMap) {
     if (temp == null || !biasMap || biasMap[hour] == null) return temp;
-    // Compute overall mean from bias map
-    const vals = Object.values(biasMap);
-    const overallMean = vals.reduce((a, b) => a + b, 0) / vals.length;
-    const hourBias = biasMap[hour];
-    return temp - (hourBias - overallMean);
+    // Adjust by removing the diurnal deviation for this hour
+    return temp - biasMap[hour];
   }
 
   // ================================================================

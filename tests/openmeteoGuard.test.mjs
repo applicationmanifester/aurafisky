@@ -123,5 +123,39 @@ describe("Open-Meteo rate-limit guard & request storm prevention", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(document.getElementById("ensembleBody")?.textContent).toContain("unavailable");
   });
+
+  it("deduplicates concurrent WeatherService.fetchForecast calls and caches the resolved forecast", async () => {
+    const payload = {
+      hourly: { time: ["2026-12-02T00:00"], temperature_2m: [22] },
+      daily: { time: ["2026-12-02"], temperature_2m_max: [25], temperature_2m_min: [18] },
+    };
+
+    let resolveFetch;
+    const pendingResponse = new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+    globalThis.fetch = vi.fn().mockReturnValue(pendingResponse);
+
+    const p1 = WeatherService.fetchForecast(12.9716, 77.5946, 0);
+    const p2 = WeatherService.fetchForecast(12.9716, 77.5946, 0);
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => payload,
+    });
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual(payload);
+    expect(r2).toEqual(payload);
+
+    // Subsequent call within TTL uses cache without calling fetch again
+    const r3 = await WeatherService.fetchForecast(12.9716, 77.5946, 0);
+    expect(r3).toEqual(payload);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
 });
 

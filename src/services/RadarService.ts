@@ -1,232 +1,169 @@
 // src/services/RadarService.ts
-// Weather Radar & Satellite Overlays (RainViewer API)
-// Uses OpenLayers TileLayer + XYZ source
+// RainViewer radar/satellite overlay service
 
-import TileLayer from 'ol/layer/Tile.js';
-import XYZ from 'ol/source/XYZ.js';
-import Map from 'ol/Map.js';
+import { eventBus } from '../core/EventBus.ts';
+import type { IRadarService } from '../core/Application.ts';
+import { API_ENDPOINTS, RADAR_ANIMATION_INTERVAL_MS } from '../core/Constants.ts';
 
 interface RadarFrame {
-  time: number;
-  path: string;
+  timestamp: number;
+  url: string;
+  bounds: [[number, number], [number, number]];
 }
 
-interface RadarLayerOptions {
-  map: Map;
-  overlayType: 'radar' | 'satellite' | 'temperature' | 'wind';
-  opacity: number;
-  onFramesLoaded?: (timestamps: number[]) => void;
-  onError?: (error: Error) => void;
-}
+export class RadarService implements IRadarService {
+  #map: any = null;
+  #radarLayer: any = null;
+  #frames: RadarFrame[] = [];
+  #currentIndex = 0;
+  #timer: ReturnType<typeof setInterval> | null = null;
+  #playing = false;
+  #overlayType: 'radar' | 'satellite' = 'radar';
+  #opacity = 0.55;
+  #initialized = false;
 
-export class RadarService {
-  private map: Map;
-  private overlayType: 'radar' | 'satellite' | 'temperature' | 'wind' = 'radar';
-  private opacity = 0.6;
-  private radarLayers: TileLayer<XYZ>[] = [];
-  private radarTimestamps: number[] = [];
-  private radarFrameData: RadarFrame[] = [];
-  private radarIndex = -1;
-  private playbackTimer: ReturnType<typeof setInterval> | null = null;
-  private frameCache = new Map<number, TileLayer<XYZ>>();
-  private isActive = false;
-  private onFramesLoaded?: (timestamps: number[]) => void;
-  private onError?: (error: Error) => void;
-  private temperatureLayer: TileLayer<XYZ> | null = null;
-  private windLayer: TileLayer<XYZ> | null = null;
-
-  constructor(options: RadarLayerOptions) {
-    this.map = options.map;
-    this.overlayType = options.overlayType;
-    this.opacity = options.opacity;
-    this.onFramesLoaded = options.onFramesLoaded;
-    this.onError = options.onError;
+  constructor() {
+    eventBus.on('radar:toggle', (data: { enabled: boolean }) => {
+      if (data.enabled) this.loadFrames();
+      else this.destroy();
+    });
+    eventBus.on('radar:type', (data: { type: 'radar' | 'satellite' }) => this.setOverlayType(data.type));
+    eventBus.on('radar:play', (data: { playing: boolean }) => this.setPlaying(data.playing));
+    eventBus.on('radar:opacity', (data: { opacity: number }) => this.setOpacity(data.opacity));
+    eventBus.on('radar:next', () => this.nextFrame());
+    eventBus.on('radar:prev', () => this.prevFrame());
   }
 
-  setOverlayType(type: 'radar' | 'satellite' | 'temperature' | 'wind'): void {
-    this.overlayType = type;
+  init(map: any): void {
+    this.#map = map;
+    this.#initialized = true;
+  }
+
+  async loadFrames(): Promise<void> {
+    try {
+      const response = await fetch(API_ENDPOINTS.RAINVIEWER_API);
+      if (!response.ok) throw new Error(`RainViewer API error: ${response.status}`);
+      
+      const data = await response.json();
+      
+      if (this.#overlayType === 'radar') {
+        this.#frames = (data.radar?.past || []).map((frame: any) => ({
+          timestamp: frame.time * 1000,
+          url: `https://tilecache.rainviewer.com/v2/radar/${frame.path}/256/{z}/{x}/{y}/1/1_1.png`,
+          bounds: [[-90, -180], [90, 180]],
+        }));
+      } else {
+        this.#frames = (data.satellite?.past || []).map((frame: any) => ({
+          timestamp: frame.time * 1000,
+          url: `https://tilecache.rainviewer.com/v2/satellite/${frame.path}/256/{z}/{x}/{y}/1/1_1.png`,
+          bounds: [[-90, -180], [90, 180]],
+        }));
+      }
+
+      if (this.#frames.length > 0) {
+        this.#currentIndex = this.#frames.length - 1;
+        this.#showFrame(this.#currentIndex);
+        eventBus.emit('radar:frames-loaded', { count: this.#frames.length });
+      }
+    } catch (error) {
+      console.error('Failed to load radar frames:', error);
+      eventBus.emit('radar:error', { error });
+    }
+  }
+
+  #showFrame(index: number): void {
+    if (!this.#map || !this.#frames[index]) return;
+
+    const frame = this.#frames[index];
+    
+    // Remove existing layer
+    if (this.#radarLayer) {
+      this.#map.removeLayer(this.#radarLayer);
+    }
+
+    // Create new tile layer
+    // Note: This requires OpenLayers - in the real implementation,
+    // we'd use the map service's internal map instance
+    // For now, we emit an event for the map service to handle
+    eventBus.emit('radar:show-frame', { 
+      frame, 
+      index, 
+      opacity: this.#opacity 
+    });
+  }
+
+  setOverlayType(type: 'radar' | 'satellite'): void {
+    if (this.#overlayType !== type) {
+      this.#overlayType = type;
+      this.#frames = [];
+      this.#currentIndex = 0;
+      if (this.#initialized) {
+        this.loadFrames();
+      }
+    }
+  }
+
+  setPlaying(playing: boolean): void {
+    this.#playing = playing;
+    
+    if (playing) {
+      this.#timer = setInterval(() => {
+        this.nextFrame();
+      }, RADAR_ANIMATION_INTERVAL_MS);
+    } else if (this.#timer) {
+      clearInterval(this.#timer);
+      this.#timer = null;
+    }
   }
 
   setOpacity(opacity: number): void {
-    this.opacity = Math.max(0, Math.min(1, opacity));
-    if (this.radarLayers[this.radarIndex]) {
-      this.radarLayers[this.radarIndex].setOpacity(this.opacity);
-    }
-    if (this.temperatureLayer) this.temperatureLayer.setOpacity(this.opacity);
-    if (this.windLayer) this.windLayer.setOpacity(this.opacity);
-  }
-
-  async initialize(): Promise<void> {
-    try {
-      const response = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-      if (!response.ok) throw new Error('RainViewer API request failed');
-
-      const data = await response.json();
-
-      const hasSatellite = data.satellite?.infrared?.length > 0;
-      if (this.overlayType === 'satellite' && !hasSatellite) {
-        this.overlayType = 'radar';
-      }
-
-      if (this.overlayType === 'temperature') {
-        await this.initTemperatureOverlay();
-      } else if (this.overlayType === 'wind') {
-        await this.initWindOverlay();
-      } else {
-        await this.initRadarSatelliteLayers(data);
-      }
-    } catch (error) {
-      console.error('Radar init error:', error);
-      this.onError?.(error as Error);
-      throw error;
+    this.#opacity = Math.max(0, Math.min(1, opacity));
+    if (this.#radarLayer) {
+      this.#radarLayer.setOpacity(this.#opacity);
     }
   }
 
-  private async initRadarSatelliteLayers(data: any): Promise<void> {
-    this.clearLayers();
-
-    let allFrames: RadarFrame[] = [];
-    if (this.overlayType === 'radar') {
-      const pastFrames = data.radar?.past || [];
-      const nowcastFrames = data.radar?.nowcast || [];
-      allFrames = [...pastFrames, ...nowcastFrames].slice(-6);
-    } else {
-      allFrames = (data.satellite?.infrared || []).slice(-6);
-    }
-
-    this.radarFrameData = allFrames;
-    this.radarTimestamps = allFrames.map(f => f.time);
-    this.radarIndex = -1;
-    this.setFrame(0);
-
-    this.onFramesLoaded?.(this.radarTimestamps);
+  nextFrame(): void {
+    if (this.#frames.length === 0) return;
+    this.#currentIndex = (this.#currentIndex + 1) % this.#frames.length;
+    this.#showFrame(this.#currentIndex);
   }
 
-  private async initTemperatureOverlay(): Promise<void> {
-    this.clearLayers();
-    // Open-Meteo temperature tiles (example - replace with actual tile source)
-    this.temperatureLayer = new TileLayer({
-      source: new XYZ({
-        url: 'https://tile.openweathermap.org/map/temp_new/{z}/{x}/{y}.png?appid={API_KEY}',
-        maxZoom: 10,
-        transition: 0,
-      }),
-      opacity: this.opacity,
-      zIndex: 500,
-    });
-    this.map.addLayer(this.temperatureLayer);
+  prevFrame(): void {
+    if (this.#frames.length === 0) return;
+    this.#currentIndex = (this.#currentIndex - 1 + this.#frames.length) % this.#frames.length;
+    this.#showFrame(this.#currentIndex);
   }
 
-  private async initWindOverlay(): Promise<void> {
-    this.clearLayers();
-    // Wind particles would be handled separately via canvas
-    // This is a placeholder for wind tile layer if available
-    this.windLayer = new TileLayer({
-      source: new XYZ({
-        url: 'https://tile.openweathermap.org/map/wind_new/{z}/{x}/{y}.png?appid={API_KEY}',
-        maxZoom: 10,
-        transition: 0,
-      }),
-      opacity: this.opacity,
-      zIndex: 500,
-    });
-    this.map.addLayer(this.windLayer);
+  getCurrentFrame(): RadarFrame | null {
+    return this.#frames[this.#currentIndex] || null;
   }
 
-  setFrame(index: number): void {
-    if (index < 0 || index >= this.radarLayers.length) return;
-
-    // Fade out current frame
-    if (this.radarIndex >= 0 && this.radarLayers[this.radarIndex]) {
-      this.radarLayers[this.radarIndex].setOpacity(0);
-    }
-
-    this.radarIndex = index;
-    const layer = this.radarLayers[index];
-    if (layer) {
-      layer.setOpacity(this.opacity);
-    }
-  }
-
-  startPlayback(intervalMs = 500): void {
-    this.stopPlayback();
-    this.playbackTimer = setInterval(() => {
-      const next = (this.radarIndex + 1) % this.radarLayers.length;
-      this.setFrame(next);
-    }, intervalMs);
-  }
-
-  stopPlayback(): void {
-    if (this.playbackTimer) {
-      clearInterval(this.playbackTimer);
-      this.playbackTimer = null;
-    }
-  }
-
-  clearLayers(): void {
-    this.stopPlayback();
-    this.radarLayers.forEach(layer => this.map.removeLayer(layer));
-    this.radarLayers = [];
-    this.frameCache.clear();
-    this.radarFrameData = [];
-    this.radarTimestamps = [];
-    this.radarIndex = -1;
-
-    if (this.temperatureLayer) {
-      this.map.removeLayer(this.temperatureLayer);
-      this.temperatureLayer = null;
-    }
-    if (this.windLayer) {
-      this.map.removeLayer(this.windLayer);
-      this.windLayer = null;
-    }
-  }
-
-  getTimestamps(): number[] {
-    return [...this.radarTimestamps];
-  }
-
-  getCurrentFrameIndex(): number {
-    return this.radarIndex;
-  }
-
-  getFrameCount(): number {
-    return this.radarLayers.length;
+  getFrames(): RadarFrame[] {
+    return [...this.#frames];
   }
 
   isPlaying(): boolean {
-    return this.playbackTimer !== null;
+    return this.#playing;
+  }
+
+  getOverlayType(): 'radar' | 'satellite' {
+    return this.#overlayType;
   }
 
   destroy(): void {
-    this.clearLayers();
-    this.onFramesLoaded = undefined;
-    this.onError = undefined;
-  }
-
-  // Private helper to create radar layer
-  private _getOrCreateRadarLayer(index: number): TileLayer<XYZ> | null {
-    if (this.radarLayers[index]) return this.radarLayers[index];
-    const frame = this.radarFrameData[index];
-    if (!frame) return null;
-
-    // RainViewer only publishes tiles up to zoom 7
-    const layer = new TileLayer({
-      source: new XYZ({
-        url: `https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,
-        maxZoom: 7,
-        transition: 0,
-      }),
-      opacity: 0.0,
-      zIndex: 500,
-    });
-
-    this.map.addLayer(layer);
-    this.radarLayers[index] = layer;
-    return layer;
+    if (this.#timer) {
+      clearInterval(this.#timer);
+      this.#timer = null;
+    }
+    if (this.#radarLayer && this.#map) {
+      this.#map.removeLayer(this.#radarLayer);
+    }
+    this.#radarLayer = null;
+    this.#frames = [];
+    this.#playing = false;
   }
 }
 
-export function createRadarService(options: RadarLayerOptions): RadarService {
-  return new RadarService(options);
-}
+export const radarService = new RadarService();
+export default radarService;

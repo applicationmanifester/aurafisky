@@ -1,6 +1,9 @@
 // src/services/EntitlementService.ts
-import { localAuthService } from './LocalAuthService.ts';
-import { localSyncService } from './LocalSyncService.ts';
+// Entitlement service for managing user tiers and feature access
+
+import { eventBus } from '../core/EventBus.ts';
+import { authService } from './AuthService.ts';
+import { syncService } from './SyncService.ts';
 import { FEATURES } from '../config/constants.ts';
 
 interface Entitlement {
@@ -12,25 +15,33 @@ interface Entitlement {
 let cachedEntitlement: Entitlement = { tier: 'free' };
 let listeners = new Set<(ent: Entitlement) => void>();
 
-function updateFromProfile(notify = true) {
-  const profile = localAuthService.profile;
+function updateFromProfile(notify = true): void {
+  const profile = authService.profile;
   if (profile) {
     const oldTier = cachedEntitlement.tier;
     cachedEntitlement = {
-      tier: profile.tier,
+      tier: profile.tier === 'team' ? 'pro' : profile.tier,
       trialEndsAt: undefined,
       subscriptionId: undefined,
     };
-    if (notify && oldTier !== profile.tier) {
+    if (notify && oldTier !== cachedEntitlement.tier) {
       for (const fn of listeners) fn(cachedEntitlement);
     }
   }
 }
 
 // Listen for auth changes
-localAuthService.on('auth:changed', () => updateFromProfile(true));
+authService.on('auth:changed', () => updateFromProfile(true));
 // Listen for preference changes (tier upgrades)
-localAuthService.on('preferences:changed', () => updateFromProfile(true));
+authService.on('preferences:changed', () => updateFromProfile(true));
+
+// Also subscribe to sync service for any entitlement doc changes
+syncService.subscribeDoc('entitlement', (ent: any) => {
+  if (ent) {
+    cachedEntitlement = ent;
+    for (const fn of listeners) fn(ent);
+  }
+});
 
 export const entitlementService = {
   async getAll(): Promise<Entitlement> {
@@ -38,19 +49,11 @@ export const entitlementService = {
     return cachedEntitlement;
   },
 
-  subscribe(callback: (ent: Entitlement) => void) {
+  subscribe(callback: (ent: Entitlement) => void): () => void {
     listeners.add(callback);
     callback(cachedEntitlement);
-    // Also subscribe to sync service for any entitlement doc changes
-    const unsub = localSyncService.entitlements.subscribe((ent: any) => {
-      if (ent) {
-        cachedEntitlement = ent;
-        for (const fn of listeners) fn(ent);
-      }
-    });
     return () => {
       listeners.delete(callback);
-      unsub();
     };
   },
 
@@ -70,6 +73,19 @@ export const entitlementService = {
     const ent = cachedEntitlement;
     if (ent.tier === 'pro' || ent.tier === 'trial') return true;
     return false;
+  },
+
+  async upgrade(tier: 'pro' | 'trial'): Promise<{ success: boolean; error?: string }> {
+    try {
+      await authService.upgradeTier(tier);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: (err as Error).message };
+    }
+  },
+
+  getTier(): 'free' | 'pro' | 'trial' {
+    return cachedEntitlement.tier;
   },
 };
 

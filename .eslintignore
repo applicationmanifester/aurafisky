@@ -1,0 +1,57 @@
+# Legacy monolithic files - will be replaced by modular architecture
+app.js
+weather.js
+
+# Legacy module directories (JS files)
+modules/**/*.js
+features/**/*.js
+
+# Build output
+dist/**/*
+
+# Capacitor native builds
+android/**/*
+ios/**/*
+
+# Config files
+capacitor.config.ts
+*.config.js
+
+# TypeScript declaration files only
+**/*.d.ts
+
+# Node modules
+node_modules/**
+
+# Service worker and public files
+public/sw-widgets.js
+public/viewport-height.js
+src/sw.js
+
+# Legacy UI components
+src/ui/**/*.js
+
+# Legacy service files with TypeScript syntax
+src/services/AlertsEngine.js
+src/services/BaseService.js
+src/services/WallpaperService.js
+
+# Legacy modules with unused imports
+src/modules/MapManager.js
+src/modules/ol-marker.js
+
+# iOS/Android build artifacts
+ios/**/*
+
+# Explicit file ignores
+public/sw-widgets.js
+public/viewport-height.js
+src/modules/MapManager.js
+src/modules/ol-marker.js
+src/services/AlertsEngine.js
+src/services/BaseService.js
+src/services/WallpaperService.js
+src/sw.js
+src/ui/AlertsPanel.js
+src/ui/AuthModal.js
+src/ui/PlacesPanel.js

@@ -123,6 +123,21 @@ let ensembleAbortCtrl = null;
 let _activeEnsembleCoordsKey = null;
 let _activeEnsemblePromise = null;
 
+export function destroy() {
+  if (ensembleAbortCtrl) {
+    ensembleAbortCtrl.abort();
+    ensembleAbortCtrl = null;
+  }
+  _activeEnsemblePromise = null;
+  _activeEnsembleCoordsKey = null;
+  if (worker) {
+    try { worker.terminate(); } catch (_) {}
+    worker = null;
+  }
+  appRef = null;
+}
+
+
 function _hasFreshCachedEnsemble(lat, lng) {
   const round = (v) => Number(v).toFixed(4);
   const now = Date.now();

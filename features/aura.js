@@ -643,10 +643,13 @@ export class AuraAssistant {
     this._els.chat?.setAttribute('aria-live', 'polite');
 
     this._watchLocation();
-    // Restore the previous conversation for this location, if any. Falls
-    // back to a fresh greeting when there is no memory or it is stale.
+    // Restore the previous conversation for this location, if any. Defer the
+    // initial greeting until a real location is loaded or the user opens Aura.
     if (!this._restoreMemory()) {
-      if (this._chatIsEmpty()) this._greeting();
+      const initialLoc = this._lastLocation;
+      if (initialLoc && initialLoc !== 'Select location' && this._chatIsEmpty()) {
+        this._greeting();
+      }
     }
     this._renderPresets();
   }
@@ -669,6 +672,7 @@ export class AuraAssistant {
     this._locationMutationObserver = new MutationObserver(() => {
       const name = nameEl.textContent?.replace(/🏠\s*Home/g, '')?.trim();
       if (!name || name === this._lastLocation || name === 'Select location') return;
+      const prevLocation = this._lastLocation;
       this._lastLocation = name;
       this._lastPlace = null; // Clear tracked place on location change
       this._contextCache.clear(); // Clear context cache on location change
@@ -682,7 +686,9 @@ export class AuraAssistant {
       this._lastIntent = null; // new place, new thread
       this._lastAnswerTopic = null; // Clear answer topic
       this._greeting();
-      this._systemNote(`Switched to ${name} — cleared the answers for the previous location.`);
+      if (prevLocation && prevLocation !== 'Select location') {
+        this._systemNote(`Switched to ${name} — cleared the answers for the previous location.`);
+      }
       this._renderPresets();
     });
     this._locationMutationObserver.observe(nameEl, { childList: true, characterData: true, subtree: true });

@@ -635,6 +635,7 @@ export function init(app) {
   app.loadBookmarks = loadBookmarks;
   app._loadBookmarksFromStorage = _loadBookmarksFromStorage;
   app.saveBookmarks = saveBookmarks;
+  app.toggleFavorite = toggleFavoriteCurrentLocation;
   app.toggleFavoriteCurrentLocation = toggleFavoriteCurrentLocation;
   app.isCurrentLocationFavorited = isCurrentLocationFavorited;
   app.updateStarUI = updateStarUI;

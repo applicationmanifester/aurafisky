@@ -3583,6 +3583,48 @@ function renderRoutePanelContent(stops, units) {
 
     <!-- TAB 2: DETAILED WEATHER & ARRIVAL TIMELINE -->
     <div id="routeTabWeatherContent" class="${activeRouteTab === "weather" ? "" : "hidden"} space-y-3">
+      <!-- Route Weather Segment Bar -->
+      <div class="p-2.5 rounded-2xl bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/50 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conditions Along Route</span>
+          <span class="route-condition-chip ${rainyStopsCount > 0 ? "chip-warn" : ""}">
+            ${rainyStopsCount > 0 ? `Rain expected at ${rainyStopsCount} stop${rainyStopsCount > 1 ? "s" : ""}` : "Clear conditions"}
+          </span>
+        </div>
+        <div class="route-weather-bar" role="img" aria-label="Weather segments along route">
+          ${stops.map((s) => {
+            const code = s?.weather?.weatherCode ?? 0;
+            let cls = "seg-clear";
+            if ([95, 96, 99].includes(code)) cls = "seg-storm";
+            else if ([71, 73, 75, 77, 85, 86].includes(code)) cls = "seg-snow";
+            else if ((s?.weather?.precipitation ?? 0) > 0 || [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) cls = "seg-rain";
+            else if ([45, 48].includes(code)) cls = "seg-fog";
+            else if ([1, 2, 3].includes(code)) cls = "seg-cloudy";
+            return `<div class="route-segment ${cls}" style="--pct: 1;" title="${escapeXml(s.name || "Stop")}"></div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <!-- Quick Route Weather KPI Strip -->
+      <div class="grid grid-cols-4 gap-1.5 text-center">
+        <div class="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/50">
+          <div class="text-[9px] uppercase font-bold text-slate-400">Distance</div>
+          <div class="text-[11px] font-black text-slate-800 dark:text-slate-100 truncate">${formatRouteDistance(totalDistanceM, units)}</div>
+        </div>
+        <div class="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/50">
+          <div class="text-[9px] uppercase font-bold text-slate-400">Temp</div>
+          <div class="text-[11px] font-black text-slate-800 dark:text-slate-100 truncate">${formatTemp(minTemp, units)}–${formatTemp(maxTemp, units)}</div>
+        </div>
+        <div class="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/50">
+          <div class="text-[9px] uppercase font-bold text-slate-400">Max Wind</div>
+          <div class="text-[11px] font-black text-slate-800 dark:text-slate-100 truncate">${formatSpeed(maxWind, units)}</div>
+        </div>
+        <div class="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/50">
+          <div class="text-[9px] uppercase font-bold text-slate-400">Rain Stops</div>
+          <div class="text-[11px] font-black ${rainyStopsCount > 0 ? "text-sky-600 dark:text-sky-400" : "text-emerald-600 dark:text-emerald-400"}">${rainyStopsCount}/${stops.length}</div>
+        </div>
+      </div>
+
       <!-- AuraCopilot Briefing -->
       ${copilotHtml}
 
@@ -3602,7 +3644,14 @@ function renderRoutePanelContent(stops, units) {
 
       <!-- Weather Cards Timeline -->
       <div class="space-y-2 pt-1">
-        <div class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Stop Arrival Forecasts</div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Stop Arrival Forecasts</span>
+          <div class="flex items-center gap-2 text-[9.5px] font-semibold text-slate-500 dark:text-slate-400">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Clear</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Rain</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Severe</span>
+          </div>
+        </div>
         <div class="space-y-2">
           ${weatherTimelineHtml}
         </div>

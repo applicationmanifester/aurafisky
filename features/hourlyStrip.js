@@ -23,6 +23,9 @@ function renderHourlyTabContent(hours, nowIdx) {
     if (!container) return;
     const h = this.weatherData.hourly;
 
+    let lastDateStr = null;
+    const todayStr = h.time[nowIdx] ? String(h.time[nowIdx]).slice(0, 10) : null;
+
     const hourlyHTML = hours
       .map((i) => {
         const temp = h.temperature_2m[i];
@@ -35,7 +38,18 @@ function renderHourlyTabContent(hours, nowIdx) {
         const isNow = i === nowIdx;
         const timeStr = WeatherService.formatHourLabel(h.time[i], this.weatherData?.utc_offset_seconds);
 
-        return `<button class="hourly-row w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-left transition-colors ${isNow ? "bg-primary/10 border border-primary/20" : "hover:bg-slate-100/60 dark:hover:bg-slate-800/40 border border-transparent"}" data-idx="${i}" aria-label="${isNow ? "Now" : timeStr}: ${info.description}">
+        const dateStr = h.time[i] ? String(h.time[i]).slice(0, 10) : null;
+        let dividerHtml = "";
+        if (dateStr && lastDateStr && dateStr !== lastDateStr) {
+          const d = new Date(`${dateStr}T12:00:00`);
+          const dayLabel = dateStr !== todayStr && hours.indexOf(i) < 30
+            ? "Tomorrow"
+            : d.toLocaleDateString(this.language || "en", { weekday: "long" });
+          dividerHtml = `<div class="hourly-day-divider">${dayLabel}</div>`;
+        }
+        if (dateStr) lastDateStr = dateStr;
+
+        return `${dividerHtml}<button class="hourly-row w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-left transition-colors ${isNow ? "bg-primary/10 border border-primary/20" : "hover:bg-slate-100/60 dark:hover:bg-slate-800/40 border border-transparent"}" data-idx="${i}" aria-label="${isNow ? "Now" : timeStr}: ${info.description}">
 <span class="w-7 sm:w-10 text-[9px] sm:text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex-shrink-0">${isNow ? "Now" : timeStr}</span>
 <span class="text-base sm:text-lg flex-shrink-0 w-5 sm:w-7 text-center">${info.icon}</span>
 <span class="w-7 sm:w-10 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 flex-shrink-0">${WeatherService.formatTemp(temp)}</span>

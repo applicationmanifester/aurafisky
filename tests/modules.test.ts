@@ -8,6 +8,7 @@ if (typeof window !== "undefined") {
 
 import "../modules/dom-utils.js";
 import "../modules/toast.js";
+import { initFeatures, initHeavyFeatures } from "../features/registry.js";
 
 const { domUtils } = window as any;
 const { toastModule } = window as any;
@@ -69,5 +70,12 @@ describe("toastModule", () => {
 
     const container = document.getElementById("toastContainer");
     expect(container?.children.length).toBe(1);
+  });
+});
+
+describe("feature registry", () => {
+  it("loads all eager feature modules without reference errors", () => {
+    expect(typeof initFeatures).toBe("function");
+    expect(typeof initHeavyFeatures).toBe("function");
   });
 });

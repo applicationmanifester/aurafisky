@@ -4407,6 +4407,7 @@ button, a, input, select, textarea, [role="button"] {
     left: 0.75rem !important;
     right: 0.75rem !important;
     width: auto !important;
+    transform: none !important;
     max-height: 60vh !important;
     border-radius: 1.25rem !important;
     -webkit-overflow-scrolling: touch;

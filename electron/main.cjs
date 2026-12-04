@@ -27,7 +27,7 @@ async function startMcpServer() {
 
   mcpClient = new Client({
     name: 'aurafisky-app',
-    version: '20.7.0',
+    version: '20.8.0',
   });
 
   await mcpClient.connect(mcpTransport);

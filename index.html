@@ -3217,7 +3217,7 @@
         <div class="border-t border-slate-100 dark:border-slate-800/40 my-3"></div>
 
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Version 20.7.0 · No API keys, no tracking, and no ads. Weather data provided by Open-Meteo under CC BY 4.0.
+          Version 20.8.0 · No API keys, no tracking, and no ads. Weather data provided by Open-Meteo under CC BY 4.0.
         </p>
       </div>
       <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-b-2xl">
@@ -3538,8 +3538,7 @@
   <div id="settingsPanel" class="fixed inset-0 z-[9998] hidden pointer-events-auto">
     <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" aria-hidden="true"></div>
     <div
-      class="fixed right-0 top-0 bottom-0 h-full w-full max-w-sm bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md shadow-2xl animate-in slide-in-from-right flex flex-col z-[9999]"
-      style="height:100%;top:0;bottom:0;">
+      class="settings-shell fixed right-0 top-0 bottom-0 h-full w-full max-w-sm bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md shadow-2xl animate-in slide-in-from-right flex flex-col z-[9999]">
       <div
         class="p-4 border-b border-slate-200/50 dark:border-slate-800/40 flex items-center justify-between bg-white dark:bg-slate-900">
         <h3 id="settingsHeaderTitle"
@@ -3554,9 +3553,9 @@
           </svg>
         </button>
       </div>
-      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <div class="settings-scroll flex-1 overflow-y-auto p-4 space-y-4">
         <div
-          class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
+          class="settings-card settings-section-display bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-sm">📐
@@ -3670,6 +3669,10 @@
             </select>
           </div>
 
+        </div>
+
+        <div class="settings-card settings-section-language bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
+
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-sm">
@@ -3750,7 +3753,7 @@
         </div>
 
         <div
-          class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
+          class="settings-card settings-section-experience bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-8 h-8 rounded-xl bg-violet-500/10 text-violet-500 flex items-center justify-center text-sm">
@@ -3775,7 +3778,7 @@
         </div>
 
         <div
-          class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
+          class="settings-card settings-section-location bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-4 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm">🔄
@@ -3939,7 +3942,7 @@
         <h4 class="font-semibold">Offline Use</h4>
         <p>Install as PWA for full offline access. Recent weather data cached in IndexedDB.</p>
         <h4 class="font-semibold">License</h4>
-        <p>Version 20.7.0 · Proprietary. All rights reserved. Copyright &copy; 2026 Aurafisky.</p>
+        <p>Version 20.8.0 · Proprietary. All rights reserved. Copyright &copy; 2026 Aurafisky.</p>
       </div>
       <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-b-2xl flex gap-3"><button id="termsAcceptBtn"
           class="flex-1 bg-primary hover:bg-primary-dark text-white font-semibold py-2.5 rounded-xl transition-colors">Accept

@@ -6105,3 +6105,337 @@ button, a, input, select, textarea, [role="button"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Settings refresh: readable control rows, language-safe wrapping, and a true desktop workspace. */
+#settingsPanel .settings-shell {
+  width: min(100%, 30rem);
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+}
+
+#settingsPanel .settings-shell > div:first-child {
+  min-height: 4.5rem;
+  padding: 1rem 1.25rem;
+  flex-shrink: 0;
+}
+
+#settingsPanel .settings-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  padding: 1rem;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+#settingsPanel .settings-card {
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 1.2rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.055);
+  box-sizing: border-box;
+}
+
+#settingsPanel .settings-card > .flex.items-center.justify-between {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.8rem;
+  padding-block: 0.35rem;
+}
+
+#settingsPanel .settings-card > .flex.items-center.justify-between > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  width: 100%;
+}
+
+#settingsPanel .settings-card > .flex.items-center.justify-between > div:first-child > div:first-child {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
+  border-radius: 0.9rem;
+}
+
+#settingsPanel .settings-card .flex.flex-col,
+#settingsPanel .settings-card span[id^="settings"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+#settingsPanel .settings-card span[id^="settings"] {
+  font-size: 0.9rem;
+}
+
+#settingsPanel .settings-card span[id$="Sub"] {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: #718096;
+}
+
+#settingsPanel .settings-card label.relative {
+  justify-self: end;
+  flex: 0 0 auto;
+  min-width: 3rem;
+  min-height: 2.75rem;
+  justify-content: flex-end;
+}
+
+#settingsPanel .settings-card label.relative > div {
+  position: relative;
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  height: 1.5rem;
+}
+
+#settingsPanel .settings-card > .flex.items-center.justify-between:has(> select) {
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 42%);
+}
+
+#settingsPanel .settings-card select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.75rem;
+  justify-self: end;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#settingsPanel .settings-section-language {
+  border-color: rgba(99, 102, 241, 0.16);
+}
+
+#settingsPanel .settings-section-experience input[type="range"] {
+  min-width: 0;
+  min-height: 2.5rem;
+}
+
+@media (min-width: 720px) {
+  #settingsPanel:not(.hidden) {
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+  }
+
+  #settingsPanel .settings-shell {
+    position: relative;
+    inset: auto;
+    width: min(100%, 62rem);
+    max-width: 62rem;
+    height: min(88vh, 54rem);
+    height: min(88dvh, 54rem);
+    max-height: 88vh;
+    max-height: 88dvh;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 1.6rem;
+    overflow: hidden;
+    box-shadow: 0 28px 90px rgba(15, 23, 42, 0.28);
+  }
+
+  #settingsPanel .settings-scroll {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    align-items: start;
+    gap: 1rem;
+    padding: 1.25rem;
+  }
+
+  #settingsPanel .settings-section-display {
+    grid-row: span 2;
+  }
+
+  #settingsPanel .settings-scroll > .space-y-2 {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+@media (max-width: 719px) {
+  #settingsPanel .settings-shell {
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+  }
+
+  #settingsPanel .settings-scroll {
+    padding: 0.85rem 0.75rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    gap: 0.75rem;
+  }
+
+  #settingsPanel .settings-card {
+    padding: 0.65rem 0.85rem;
+    border-radius: 1.05rem;
+  }
+
+  #settingsPanel .settings-card > .flex.items-center.justify-between {
+    gap: 0.5rem;
+    min-height: 3.5rem;
+  }
+
+  #settingsPanel .settings-card > .flex.items-center.justify-between > div:first-child {
+    gap: 0.6rem;
+  }
+
+  #settingsPanel .settings-card select {
+    width: 100%;
+    max-width: 100%;
+    font-size: 0.78rem;
+  }
+}
+
+/* Sky radar refresh: center the dome between balanced, taller information panels. */
+#celestialRadarSection.sky-radar-fullscreen .sky-radar-header {
+  width: min(100%, 1560px);
+  max-width: 1560px;
+  padding: 0.65rem clamp(1rem, 2vw, 1.6rem);
+  border-radius: 1.2rem;
+  background: linear-gradient(110deg, rgba(30, 41, 75, 0.88), rgba(15, 23, 42, 0.78));
+  border-color: rgba(191, 219, 254, 0.28);
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-radar-title {
+  letter-spacing: 0.025em;
+  text-shadow: none;
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-radar-subtext {
+  max-width: 760px;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  margin: 0.45rem auto 0.65rem;
+  text-shadow: none;
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-radar-main-layout {
+  width: min(100%, 1680px);
+  max-width: 1680px;
+  gap: clamp(1rem, 2vw, 2rem);
+  padding-inline: clamp(0.25rem, 1vw, 1rem);
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-panel-inner {
+  border-radius: 1.45rem !important;
+  padding: 0.85rem !important;
+  background: linear-gradient(160deg, rgba(18, 29, 52, 0.94), rgba(9, 15, 29, 0.92)) !important;
+  border-color: rgba(191, 219, 254, 0.2) !important;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.45), inset 0 1px rgba(255, 255, 255, 0.08) !important;
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-panel-header {
+  gap: 0.5rem;
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.65rem;
+  border-bottom-color: rgba(148, 163, 184, 0.2);
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-tab-group {
+  gap: 0.4rem;
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-tab-btn {
+  min-height: 2.25rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.7rem;
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-panel-card {
+  border-radius: 0.9rem;
+  padding: 0.7rem 0.75rem;
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+#celestialRadarSection.sky-radar-fullscreen .sky-radar-footer {
+  max-width: 840px;
+  margin: 0.4rem auto 0.6rem;
+}
+
+@media (min-width: 1024px) {
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-main-layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 310px) minmax(0, 1fr) minmax(260px, 310px);
+    align-items: center;
+    justify-content: stretch;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-side-panel {
+    width: 100% !important;
+    height: min(66vh, 620px) !important;
+    max-height: 620px !important;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen #skyDomeContainer {
+    width: min(64vh, calc(100vw - 660px), 640px) !important;
+    height: min(64vh, calc(100vw - 660px), 640px) !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-main-layout {
+    gap: 0.75rem;
+    padding-inline: 0;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen #skyDomeContainer {
+    width: min(58vw, 48vh, 440px) !important;
+    height: min(58vw, 48vh, 440px) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  #settingsPanel .settings-shell > div:first-child {
+    padding-inline: 1rem;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4rem) !important;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-title {
+    font-size: 0.82rem;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-header {
+    border-radius: 1rem;
+    padding: 0.55rem 0.7rem;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-subtext {
+    font-size: 0.68rem;
+    line-height: 1.45;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-radar-mobile-nav {
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen .sky-topdown-pill {
+    min-height: 2.5rem;
+    max-width: 50%;
+    padding: 0.5rem 0.75rem;
+  }
+
+  #celestialRadarSection.sky-radar-fullscreen #skyDomeContainer {
+    width: min(76vw, 38vh, 340px) !important;
+    height: min(76vw, 38vh, 340px) !important;
+  }
+}

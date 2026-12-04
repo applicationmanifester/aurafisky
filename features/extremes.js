@@ -1,12 +1,7 @@
 // -- EXPLORE EXTREMES --
 //
-// A "teleport" panel that flies the map to whichever of a curated global network of
-// extreme-weather-prone places is currently hottest, coldest, windiest, or rainiest —
-// live conditions, not hardcoded records.
-//
-// By maintaining balanced stations across both Northern and Southern hemispheres,
-// diurnal day/night cycles, and true climate poles (Pilbara, Afar, Antarctica, Siberia),
-// the live winner reflects genuine extreme readings year-round.
+// This panel compares model estimates at a curated set of coordinates. These are
+// tracked-location rankings, not official station observations or global records.
 
 // Extremes panel imports rate-limit guard so cooldowns skip duplicate probes.
 import {
@@ -61,26 +56,32 @@ export const EXTREME_STATIONS = [
 
 function _renderExtremesLoading() {
   if (!this.$.extremesList) return;
+  const subtitle = document.getElementById("extremesSubtitle");
+  if (subtitle) subtitle.textContent = "Refreshing model estimates across tracked locations…";
   this.$.extremesList.innerHTML =
-    '<div class="text-center py-6 text-slate-400 text-xs">Checking live conditions across global extreme stations…</div>';
+    '<div class="text-center py-6 text-slate-400 text-xs">Checking model estimates across tracked locations…</div>';
 }
 
 function _renderExtremesError() {
   if (!this.$.extremesList) return;
+  const subtitle = document.getElementById("extremesSubtitle");
+  if (subtitle) subtitle.textContent = "Weather data is temporarily unavailable";
   this.$.extremesList.innerHTML =
     '<div class="text-center py-6 text-slate-400 text-xs">Couldn\'t reach the weather service. Try again in a moment.</div>';
 }
 
 export function _extremeCardHtml(kind, icon, title, station, valueLabel, subLabel = "") {
   return `
-    <button class="extreme-card w-full text-left flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer group" data-kind="${kind}" data-lat="${station.lat}" data-lng="${station.lng}" data-name="${station.name.replace(/"/g, "&quot;")}">
-      <span class="text-2xl flex-shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true">${icon}</span>
-      <div class="min-w-0 flex-1">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${title}</div>
-        <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${station.name}</div>
-        ${subLabel ? `<div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${subLabel}</div>` : ""}
+    <button class="extreme-card text-left rounded-2xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/70 hover:border-teal-300 hover:shadow-md transition-all cursor-pointer group" data-kind="${kind}" data-lat="${station.lat}" data-lng="${station.lng}" data-name="${station.name.replace(/"/g, "&quot;")}" aria-label="Show ${title.toLowerCase()} at ${station.name}: ${valueLabel}">
+      <div class="flex items-start gap-3">
+        <span class="extreme-icon flex-shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true">${icon}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">${title}</div>
+          <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${station.name}</div>
+        </div>
       </div>
-      <div class="text-sm font-black text-slate-700 dark:text-slate-200 flex-shrink-0">${valueLabel}</div>
+      <div class="extreme-value text-xl font-black text-slate-800 dark:text-slate-100">${valueLabel}</div>
+      ${subLabel ? `<div class="extreme-note text-xs text-slate-500 dark:text-slate-400">${subLabel}</div>` : ""}
     </button>`;
 }
 
@@ -88,6 +89,13 @@ async function openExtremesPanel() {
   if (!this.$.extremesPanel) return;
   this.$.extremesPanel.classList.remove("hidden");
   this.$.extremesPanel.style.display = "flex";
+  this.$.extremesPanel.classList.remove("extremes-fullscreen");
+  const expandButton = document.getElementById("extremesExpandBtn");
+  expandButton?.setAttribute("aria-pressed", "false");
+  expandButton?.setAttribute("aria-label", "Expand to full screen");
+  expandButton?.setAttribute("title", "Expand to full screen");
+  document.getElementById("extremesExpandIcon")?.classList.remove("hidden");
+  document.getElementById("extremesCollapseIcon")?.classList.add("hidden");
   this._renderExtremesLoading();
 
   const latParam = EXTREME_STATIONS.map((s) => s.lat.toFixed(4)).join(",");
@@ -100,10 +108,11 @@ async function openExtremesPanel() {
     }
     const surfLat = SURF_EXTREME_STATIONS.map((s) => s.lat.toFixed(4)).join(",");
     const surfLng = SURF_EXTREME_STATIONS.map((s) => s.lng.toFixed(4)).join(",");
-    const surfUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${surfLat}&longitude=${surfLng}&current=wave_height,swell_wave_period,swell_wave_height&timezone=auto`;
+    const surfUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${surfLat}&longitude=${surfLng}&current=wave_height,wave_period,swell_wave_period,swell_wave_height&timezone=auto`;
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latParam}&longitude=${lngParam}&current=temperature_2m,apparent_temperature,relative_humidity_2m,uv_index,wind_speed_10m,wind_gusts_10m&hourly=precipitation&daily=temperature_2m_max,temperature_2m_min,uv_index_max&past_hours=24&forecast_hours=1&timezone=auto`;
 
     const [res, surfRes] = await Promise.all([
-      guardedOpenMeteoFetch(`https://api.open-meteo.com/v1/forecast?latitude=${latParam}&longitude=${lngParam}&current=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation&timezone=auto`),
+      guardedOpenMeteoFetch(weatherUrl),
       fetch(surfUrl).catch(() => null),
     ]);
     if (!res.ok) throw new Error("Extremes fetch failed");
@@ -119,8 +128,26 @@ async function openExtremesPanel() {
     const readings = EXTREME_STATIONS.map((station, i) => ({
       station,
       temp: results[i]?.current?.temperature_2m ?? null,
+      apparent: results[i]?.current?.apparent_temperature ?? null,
+      humidity: results[i]?.current?.relative_humidity_2m ?? null,
+      uv: results[i]?.current?.uv_index ?? null,
       wind: results[i]?.current?.wind_gusts_10m ?? results[i]?.current?.wind_speed_10m ?? null,
-      precip: results[i]?.current?.precipitation ?? 0,
+      windIsGust: results[i]?.current?.wind_gusts_10m != null,
+      precip24: (() => {
+        const hours = results[i]?.hourly;
+        if (!hours?.time || !hours?.precipitation) return null;
+        const now = Date.now();
+        const offsetMs = (Number(results[i]?.utc_offset_seconds) || 0) * 1000;
+        return hours.precipitation.reduce((sum, value, hourIndex) => {
+          const hourLabel = hours.time[hourIndex];
+          const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(hourLabel);
+          const time = Date.parse(hasTimezone ? hourLabel : `${hourLabel}Z`) - (hasTimezone ? 0 : offsetMs);
+          return Number.isFinite(time) && time <= now && time > now - 24 * 60 * 60 * 1000
+            ? sum + (Number(value) || 0)
+            : sum;
+        }, 0);
+      })(),
+      daily: results[i]?.daily,
     })).filter((r) => r.temp != null || r.wind != null);
 
     if (!readings.length) {
@@ -130,7 +157,7 @@ async function openExtremesPanel() {
 
     const byTemp = readings.filter((r) => r.temp != null);
     const byWind = readings.filter((r) => r.wind != null);
-    const byRain = readings.filter((r) => r.precip > 0);
+    const byRain = readings.filter((r) => r.precip24 != null);
 
     const hottest = byTemp.length
       ? byTemp.reduce((a, b) => (b.temp > a.temp ? b : a))
@@ -142,21 +169,33 @@ async function openExtremesPanel() {
       ? byWind.reduce((a, b) => (b.wind > a.wind ? b : a))
       : null;
     const rainiest = byRain.length
-      ? byRain.reduce((a, b) => (b.precip > a.precip ? b : a))
+      ? byRain.reduce((a, b) => (b.precip24 > a.precip24 ? b : a))
       : null;
+    const byApparent = readings.filter((r) => r.apparent != null);
+    const hottestFeelsLike = byApparent.length ? byApparent.reduce((a, b) => (b.apparent > a.apparent ? b : a)) : null;
+    const byUv = readings.filter((r) => r.daily?.uv_index_max?.[0] != null);
+    const highestUv = byUv.length ? byUv.reduce((a, b) => (b.daily.uv_index_max[0] > a.daily.uv_index_max[0] ? b : a)) : null;
+    const byDailyHigh = readings.filter((r) => r.daily?.temperature_2m_max?.[0] != null);
+    const highestDailyHigh = byDailyHigh.length ? byDailyHigh.reduce((a, b) => (b.daily.temperature_2m_max[0] > a.daily.temperature_2m_max[0] ? b : a)) : null;
+    const byDailyLow = readings.filter((r) => r.daily?.temperature_2m_min?.[0] != null);
+    const lowestDailyLow = byDailyLow.length ? byDailyLow.reduce((a, b) => (b.daily.temperature_2m_min[0] < a.daily.temperature_2m_min[0] ? b : a)) : null;
+    const byRange = readings.filter((r) => r.daily?.temperature_2m_max?.[0] != null && r.daily?.temperature_2m_min?.[0] != null);
+    const largestRange = byRange.length ? byRange.reduce((a, b) => {
+      const rangeA = a.daily.temperature_2m_max[0] - a.daily.temperature_2m_min[0];
+      const rangeB = b.daily.temperature_2m_max[0] - b.daily.temperature_2m_min[0];
+      return rangeB > rangeA ? b : a;
+    }) : null;
 
     const cards = [];
     if (hottest) {
-      const isTrueHeat = hottest.temp >= 32;
-      const heatTitle = isTrueHeat ? "Hottest tracked" : "Peak Heat (Winter/Night cycle)";
       cards.push(
         _extremeCardHtml(
           "hottest",
           "🔥",
-          heatTitle,
+          "Warmest tracked · now",
           hottest.station,
           `${Math.round(hottest.temp)}°C`,
-          hottest.station.note || ""
+          "Current model estimate · tracked locations only"
         ),
       );
     }
@@ -165,10 +204,10 @@ async function openExtremesPanel() {
         _extremeCardHtml(
           "coldest",
           "🥶",
-          "Coldest tracked",
+          "Coldest tracked · now",
           coldest.station,
           `${Math.round(coldest.temp)}°C`,
-          coldest.station.note || ""
+          "Current model estimate · tracked locations only"
         ),
       );
     }
@@ -177,31 +216,39 @@ async function openExtremesPanel() {
         _extremeCardHtml(
           "windiest",
           "💨",
-          "Windiest tracked",
+          windiest.windIsGust ? "Highest tracked gust" : "Highest tracked wind",
           windiest.station,
           `${Math.round(windiest.wind)} km/h`,
-          windiest.station.note || ""
+          `${windiest.windIsGust ? "Model-estimated gust" : "Model-estimated sustained wind"} · tracked locations only`
         ),
       );
     }
-    if (rainiest && rainiest.precip >= 0.5) {
+    if (rainiest && rainiest.precip24 >= 0.1) {
       cards.push(
         _extremeCardHtml(
           "rainiest",
           "🌧️",
-          "Rainiest tracked",
+          "Most modeled rain · past 24h",
           rainiest.station,
-          `${rainiest.precip.toFixed(1)} mm/h`,
-          rainiest.station.note || ""
+          `${rainiest.precip24.toFixed(1)} mm`,
+          "Estimated accumulation · tracked locations only"
         ),
       );
     }
+    if (hottestFeelsLike) cards.push(_extremeCardHtml("apparent", "🌡️", "Highest feels-like · now", hottestFeelsLike.station, `${Math.round(hottestFeelsLike.apparent)}°C`, `Air ${Math.round(hottestFeelsLike.temp)}°C${hottestFeelsLike.humidity != null ? ` · ${Math.round(hottestFeelsLike.humidity)}% humidity` : ""}`));
+    if (highestDailyHigh) cards.push(_extremeCardHtml("daily-high", "🌤️", "Highest forecast high · today", highestDailyHigh.station, `${Math.round(highestDailyHigh.daily.temperature_2m_max[0])}°C`, "Daily maximum forecast · tracked locations only"));
+    if (lowestDailyLow) cards.push(_extremeCardHtml("daily-low", "🌙", "Lowest forecast low · today", lowestDailyLow.station, `${Math.round(lowestDailyLow.daily.temperature_2m_min[0])}°C`, "Daily minimum forecast · tracked locations only"));
+    if (largestRange) {
+      const range = largestRange.daily.temperature_2m_max[0] - largestRange.daily.temperature_2m_min[0];
+      cards.push(_extremeCardHtml("range", "↕️", "Largest forecast range · today", largestRange.station, `${Math.round(range)}°C range`, `High ${Math.round(largestRange.daily.temperature_2m_max[0])}° · low ${Math.round(largestRange.daily.temperature_2m_min[0])}°`));
+    }
+    if (highestUv) cards.push(_extremeCardHtml("uv", "☀️", "Highest UV forecast · today", highestUv.station, `UV ${Number(highestUv.daily.uv_index_max[0]).toFixed(1)}`, `Daily maximum forecast${highestUv.uv != null ? ` · now ${Number(highestUv.uv).toFixed(1)}` : ""} · use sun protection at high levels`));
 
     let biggestSwell = null;
     if (surfResults.length) {
       const swells = SURF_EXTREME_STATIONS.map((station, i) => {
         const cur = surfResults[i]?.current;
-        const waveHeight = cur?.wave_height ?? cur?.swell_wave_height ?? 0;
+        const waveHeight = cur?.swell_wave_height ?? 0;
         const period = cur?.swell_wave_period ?? 0;
         return { station, waveHeight, period };
       }).filter((s) => s.waveHeight > 0);
@@ -216,17 +263,23 @@ async function openExtremesPanel() {
         _extremeCardHtml(
           "swell",
           "🌊",
-          "Top Ocean Swell",
+          "Largest tracked swell",
           biggestSwell.station,
           `${biggestSwell.waveHeight.toFixed(1)}m @ ${Math.round(biggestSwell.period)}s`,
-          biggestSwell.station.note || "Heavy surf swell"
+          "Modeled swell height and period · not a surf safety forecast"
         ),
       );
     }
 
+    const largestWave = surfResults.map((result, i) => ({ station: SURF_EXTREME_STATIONS[i], height: result?.current?.wave_height, period: result?.current?.wave_period })).filter((wave) => wave.height != null).reduce((best, wave) => !best || wave.height > best.height ? wave : best, null);
+    if (largestWave) cards.push(_extremeCardHtml("wave", "🌊", "Largest tracked significant wave", largestWave.station, `${Number(largestWave.height).toFixed(1)} m`, `Mean wave period ${largestWave.period != null ? `${Math.round(largestWave.period)} s` : "unavailable"} · modeled`));
+
+    const updatedAt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date());
+    const subtitle = document.getElementById("extremesSubtitle");
+    if (subtitle) subtitle.textContent = `Model estimates · checked ${updatedAt} · ${readings.length} tracked weather locations`;
     this.$.extremesList.innerHTML =
-      cards.join("") +
-      '<div class="text-center pt-2 pb-1 text-[9px] text-slate-400">Live readings across global weather-extreme stations worldwide · Tap to fly there.</div>';
+      `<div class="extremes-grid">${cards.join("")}</div>` +
+      '<div class="extremes-footnote">Rankings compare only the tracked map points. Weather and marine values are model estimates, not direct station observations or official all-time records. Data: <a class="font-semibold text-teal-700 dark:text-teal-300 underline" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Select a card to view its location.</div>';
 
     this.$.extremesList.querySelectorAll(".extreme-card").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -247,6 +300,7 @@ function closeExtremesPanel() {
   if (!this.$.extremesPanel) return;
   this.$.extremesPanel.classList.add("hidden");
   this.$.extremesPanel.style.display = "none";
+  this.$.extremesPanel.classList.remove("extremes-fullscreen");
 }
 
 export function init(app) {
@@ -254,4 +308,13 @@ export function init(app) {
   app._renderExtremesError = _renderExtremesError;
   app.openExtremesPanel = openExtremesPanel;
   app.closeExtremesPanel = closeExtremesPanel;
+  const expandButton = document.getElementById("extremesExpandBtn");
+  expandButton?.addEventListener("click", () => {
+    const expanded = app.$.extremesPanel.classList.toggle("extremes-fullscreen");
+    expandButton.setAttribute("aria-pressed", String(expanded));
+    expandButton.setAttribute("aria-label", expanded ? "Exit full screen" : "Expand to full screen");
+    expandButton.setAttribute("title", expanded ? "Exit full screen" : "Expand to full screen");
+    document.getElementById("extremesExpandIcon")?.classList.toggle("hidden", expanded);
+    document.getElementById("extremesCollapseIcon")?.classList.toggle("hidden", !expanded);
+  });
 }

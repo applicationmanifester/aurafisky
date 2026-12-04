@@ -230,6 +230,7 @@ function startRadarPlayback() {
 
     this.setRadarFrame(this.radarIndex);
     this.radarPlaying = true;
+    this.$.radarPlayBtn?.setAttribute("aria-pressed", "true");
     this.$.radarPlayIcon.classList.add("hidden");
     this.$.radarPauseIcon.classList.remove("hidden");
     wakeLockManager.acquire("radarPlayback");
@@ -242,6 +243,7 @@ function startRadarPlayback() {
 
 function pauseRadarPlayback() {
     this.radarPlaying = false;
+    this.$.radarPlayBtn?.setAttribute("aria-pressed", "false");
     this.$.radarPlayIcon.classList.remove("hidden");
     this.$.radarPauseIcon.classList.add("hidden");
     clearInterval(this.radarTimer);

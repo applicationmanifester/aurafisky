@@ -247,7 +247,8 @@ function ensureCard() {
   card.id = "dailyBriefingCard";
   card.className = "hidden";
   card.setAttribute("aria-label", "Daily weather briefing");
-  host.insertBefore(card, host.firstChild);
+  const actions = document.getElementById("panelActionsRow");
+  host.insertBefore(card, actions?.parentElement === host ? actions : null);
 }
 
 function gatherData() {

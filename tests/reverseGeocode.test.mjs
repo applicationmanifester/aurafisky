@@ -11,12 +11,15 @@ import {
   labelFromReverse,
   reverseUrls,
   reverseGeocode,
+  verifiedNameOrCoordinates,
   clearGeocodeCache,
   getGeocodeCache,
 } from "../modules/reverseGeocode.js";
 
 // zoom=14 -> the correct settlement
 const GAUNIPALLI_Z14 = {
+  lat: 13.5146,
+  lon: 78.2258,
   name: "Gaunipalli",
   display_name: "Gaunipalli, Srinivasapura taluku, Kolar, Karnataka, 563161, India",
   address: {
@@ -31,6 +34,8 @@ const GAUNIPALLI_Z14 = {
 
 // zoom=18 -> the parent of the nearest address node, a DIFFERENT village
 const KOTTAHUDYA_Z18 = {
+  lat: 13.5146,
+  lon: 78.2258,
   name: "AP Model School & Jr College, B. Kottakota",
   display_name:
     "AP Model School & Jr College, B. Kottakota, Kottahudya, Srinivasapura taluku, Kolar, Karnataka, 563161, India",
@@ -48,10 +53,14 @@ const KOTTAHUDYA_Z18 = {
 
 // A city where both zooms agree, and the fine one is strictly richer.
 const ASHOKANAGAR_Z14 = {
+  lat: 12.9716,
+  lon: 77.5946,
   name: "Bengaluru",
   address: { city: "Bengaluru", state: "Karnataka", country: "India" },
 };
 const ASHOKANAGAR_Z18 = {
+  lat: 12.9716,
+  lon: 77.5946,
   name: "St. Joseph's Indian High School",
   address: {
     suburb: "Ashokanagar",
@@ -126,6 +135,45 @@ describe("labelFromReverse", () => {
     expect(name).toBe("Gaunipalli, Srinivasapura taluku, Kolar, Karnataka, India");
   });
 
+  test("keeps the village name when a nearby suburb is also returned", () => {
+    const { name } = labelFromReverse(
+      { address: { village: "Gaunipalli", county: "Srinivasapura taluku", state: "Karnataka", country: "India" } },
+      { address: {
+        village: "Gaunipalli",
+        suburb: "Diguvamarampalli",
+        county: "Srinivasapura taluku",
+        state: "Karnataka",
+        country: "India",
+      } },
+    );
+
+    expect(name.startsWith("Gaunipalli")).toBe(true);
+    expect(name).not.toContain("Diguvamarampalli");
+  });
+
+  test("uses the selected settlement before a repeated fine-level suburb", () => {
+    const fineAddress = {
+      suburb: "Peddanachapali",
+      village: "Ketaganahalli",
+      county: "Srinivasapura taluku",
+      state_district: "Kolar",
+      state: "Karnataka",
+      country: "India",
+    };
+    const first = labelFromReverse(
+      { address: { ...fineAddress, village: "Yalduru" } },
+      { address: fineAddress },
+    );
+    const second = labelFromReverse(
+      { address: { ...fineAddress, village: "Unikili" } },
+      { address: { ...fineAddress, village: undefined, town: "Srinivaspur" } },
+    );
+
+    expect(first.name.startsWith("Yalduru")).toBe(true);
+    expect(second.name.startsWith("Unikili")).toBe(true);
+    expect(first.name).not.toBe(second.name);
+  });
+
   test("agrees with the finer level inside a city", () => {
     const { name } = labelFromReverse(ASHOKANAGAR_Z14, ASHOKANAGAR_Z18);
     expect(name.startsWith("Ashokanagar")).toBe(true);
@@ -159,6 +207,24 @@ describe("labelFromReverse", () => {
   test("works with only the coarse response", () => {
     const { name } = labelFromReverse(GAUNIPALLI_Z14, null);
     expect(name.startsWith("Gaunipalli")).toBe(true);
+  });
+});
+
+describe("verifiedNameOrCoordinates", () => {
+  test("uses a verified settlement name for the selected coordinates", () => {
+    expect(verifiedNameOrCoordinates(
+      { name: "Yalduru", coordinateMatch: { verified: true } },
+      13.28,
+      78.2957,
+    )).toBe("Yalduru");
+  });
+
+  test("discards a stale supplied name when the reverse result is unverified", () => {
+    expect(verifiedNameOrCoordinates(
+      { name: "Peddanachapali", coordinateMatch: { verified: false } },
+      13.28,
+      78.2957,
+    )).toBe("13.2800°N, 78.2957°E");
   });
 });
 
@@ -258,5 +324,69 @@ describe("reverseGeocode service", () => {
 
     expect(res.name).not.toBe("Indian Ocean");
     expect(res.name).toContain("12.8148");
+  });
+
+  test("rejects names whose geocoder feature coordinates are far from the query", async () => {
+    const farVillage = {
+      ...GAUNIPALLI_Z14,
+      lat: 14.57251,
+      lon: 78.65566,
+      name: "Peddacheppali",
+      display_name: "Peddacheppali, Kamalapuram, Y.S.R. Kadapa, Andhra Pradesh, India",
+      address: { village: "Peddacheppali", county: "Kamalapuram", state: "Andhra Pradesh", country: "India" },
+    };
+    const mockFetch = vi.fn(async () => ({ ok: true, json: async () => farVillage }));
+
+    const res = await reverseGeocode(13.28, 78.2957, {
+      fetchFn: mockFetch,
+      describeFallback: "13.2800°N, 78.2957°E",
+    });
+
+    expect(res.name).toBe("13.2800°N, 78.2957°E");
+    expect(res.address).toEqual({});
+    expect(res.coordinateMatch.verified).toBe(false);
+  });
+
+  test("accepts a feature when the query coordinate is inside its bounds", async () => {
+    const boundedVillage = {
+      ...GAUNIPALLI_Z14,
+      // Representative point is several kilometres away, but the settlement
+      // bounds still contain the requested coordinate.
+      lat: 13.60,
+      lon: 78.2258,
+      boundingbox: ["13.45", "13.65", "78.10", "78.35"],
+    };
+    const mockFetch = vi.fn(async () => ({ ok: true, json: async () => boundedVillage }));
+
+    const res = await reverseGeocode(13.5146, 78.2258, {
+      fetchFn: mockFetch,
+      describeFallback: "13.5146°N, 78.2258°E",
+    });
+
+    expect(res.name).toContain("Gaunipalli");
+    expect(res.coordinateMatch.verified).toBe(true);
+    expect(res.coordinateMatch.coarseDistanceM).toBeGreaterThan(5000);
+  });
+
+  test("rejects a nearby feature when the coordinate is outside its bounds and tolerance", async () => {
+    const nearbyWrongVillage = {
+      ...GAUNIPALLI_Z14,
+      lat: 13.57,
+      lon: 78.2258,
+      boundingbox: ["13.56", "13.62", "78.20", "78.28"],
+      name: "Different Village",
+      display_name: "Different Village, India",
+      address: { village: "Different Village", country: "India" },
+    };
+    const mockFetch = vi.fn(async () => ({ ok: true, json: async () => nearbyWrongVillage }));
+
+    const res = await reverseGeocode(13.5146, 78.2258, {
+      fetchFn: mockFetch,
+      describeFallback: "13.5146°N, 78.2258°E",
+    });
+
+    expect(res.name).toBe("13.5146°N, 78.2258°E");
+    expect(res.address).toEqual({});
+    expect(res.coordinateMatch.verified).toBe(false);
   });
 });

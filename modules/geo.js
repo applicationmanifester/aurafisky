@@ -31,7 +31,11 @@ const EARTH_RADIUS_M = 6371008.8;
 /**
  * Granularity ladder, most-specific first.
  *
- * `suburb` is preferred over `neighbourhood` because Nominatim's
+ * Village and hamlet labels take precedence over fine-level neighborhood
+ * fields. Nominatim can attach a nearby suburb to a rural address even when
+ * the containing village is different; using that suburb made the weather
+ * card disagree with the map's own settlement label. In cities, `suburb` is
+ * still preferred over `neighbourhood` because Nominatim's
  * neighbourhood is often a single layout ("D'Souza Layout") that nobody
  * outside the city knows, whereas the suburb ("Ashokanagar") is the label a
  * local would actually use. `quarter` sits between the two and is tried when
@@ -39,11 +43,11 @@ const EARTH_RADIUS_M = 6371008.8;
  * after every inhabited/area level so they never win outright.
  */
 const PRIMARY_LADDER = [
+  'village',
+  'hamlet',
   'suburb',
   'quarter',
   'neighbourhood',
-  'village',
-  'hamlet',
   'town',
   'municipality',
   'city',
@@ -117,16 +121,18 @@ function alreadyIncluded(value, chosen) {
  * @param {object} address - Nominatim address parts
  * @param {object} [opts]
  * @param {string} [opts.fallback] - Used when the address has nothing usable
+ * @param {string} [opts.primaryName] - Explicit primary label when a resolver
+ *   has already selected the authoritative settlement
  * @param {boolean} [opts.includeCountry=true]
  * @param {boolean} [opts.includePostcode=false]
  * @returns {string}
  */
 export function formatPlaceName(address, opts = {}) {
-  const { fallback = '', includeCountry = true, includePostcode = false } = opts;
+  const { fallback = '', primaryName = '', includeCountry = true, includePostcode = false } = opts;
   if (!address || typeof address !== 'object') return clean(fallback);
 
   const primaryKey = PRIMARY_LADDER.find((k) => clean(address[k]));
-  const primary = primaryKey ? clean(address[primaryKey]) : '';
+  const primary = clean(primaryName) || (primaryKey ? clean(address[primaryKey]) : '');
   if (!primary) return clean(fallback);
 
   const parts = [primary];

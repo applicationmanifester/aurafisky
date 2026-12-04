@@ -233,10 +233,10 @@
 
         <!-- Unified Floating Search Pill -->
         <div id="googleMapsSearchPill"
-          class="flex-1 min-w-0 pointer-events-auto rounded-full relative h-12 shadow-lg bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 flex items-center pl-3 pr-1.5 gap-1.5 transition-all">
+          class="flex-1 min-w-0 pointer-events-auto rounded-full relative h-12 shadow-lg bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 flex items-center px-1.5 gap-1 transition-all">
           <!-- Go to My Location (GPS) Button -->
           <button id="myLocationBtn" type="button"
-            class="flex-shrink-0 flex items-center justify-center cursor-pointer w-8 h-8 rounded-full border border-teal-600/60 bg-teal-500/10 hover:bg-teal-500/20 dark:bg-teal-500/15 dark:hover:bg-teal-500/25 active:scale-90 transition-all text-teal-600 dark:text-teal-400"
+            class="flex-shrink-0 flex items-center justify-center cursor-pointer w-9 h-9 rounded-full border border-teal-600/60 bg-teal-500/10 hover:bg-teal-500/20 dark:bg-teal-500/15 dark:hover:bg-teal-500/25 active:scale-90 transition-all text-teal-600 dark:text-teal-400"
             title="Go to my location" aria-label="Go to my location">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -249,34 +249,42 @@
             </svg>
           </button>
 
-          <!-- Input field with contextual placeholder -->
-          <!-- role="combobox" is what makes aria-expanded / aria-controls legal
+          <span class="search-pill-divider" aria-hidden="true"></span>
+
+          <!-- Search field with contextual placeholder -->
+          <div id="searchFieldShell" class="search-field-shell flex-1 min-w-0 flex items-center gap-2">
+            <svg class="search-field-icon w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path stroke-linecap="round" d="m16 16 4 4" />
+            </svg>
+            <!-- role="combobox" is what makes aria-expanded / aria-controls legal
                on an input (they are prohibited on a plain text role), and it is
                the correct ARIA 1.2 pattern for a search field with a listbox
                popup. app.js toggles aria-expanded on this element directly. -->
-          <input id="searchInput" type="search" inputmode="search" role="combobox"
-            placeholder="Search city, highway, or coordinates…"
-            autocomplete="off" aria-label="Search city, highway, or coordinates" aria-autocomplete="list"
-            aria-controls="searchResults" aria-expanded="false"
-            class="flex-1 min-w-0 bg-transparent border-none outline-none text-sm text-slate-800 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400 font-normal selection:bg-teal-500/30" />
+            <input id="searchInput" type="search" inputmode="search" role="combobox"
+              placeholder="Search city, highway, or coordinates…"
+              autocomplete="off" aria-label="Search city, highway, or coordinates" aria-autocomplete="list"
+              aria-controls="searchResults" aria-expanded="false"
+              class="flex-1 min-w-0 bg-transparent border-none outline-none text-sm text-slate-800 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400 font-normal selection:bg-teal-500/30" />
 
-          <!-- Clear button -->
-          <button id="searchClearBtn"
-            class="hidden p-1.5 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 rounded-full transition-colors flex-shrink-0"
-            aria-label="Clear search">
-            <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+            <!-- Clear button -->
+            <button id="searchClearBtn" type="button"
+              class="hidden p-1.5 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 rounded-full transition-colors flex-shrink-0"
+              aria-label="Clear search">
+              <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
 
-          <!-- Loading spinner -->
-          <div id="searchSpinner"
-            class="hidden w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin flex-shrink-0"
-            aria-hidden="true"></div>
+            <!-- Loading spinner -->
+            <div id="searchSpinner"
+              class="hidden w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin flex-shrink-0"
+              aria-hidden="true"></div>
+          </div>
 
           <!-- Voice Search Mic Button -->
           <button id="voiceSearchBtn" type="button"
-            class="p-2 text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 rounded-full active:scale-90 transition-all cursor-pointer flex-shrink-0"
+            class="search-action-btn text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 rounded-full active:scale-90 transition-all cursor-pointer flex-shrink-0"
             title="Search by voice" aria-label="Search by voice">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round"
@@ -285,8 +293,9 @@
           </button>
 
           <!-- User Profile Avatar -->
+          <span class="search-pill-divider search-profile-divider" aria-hidden="true"></span>
           <button id="profileBtn"
-            class="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center bg-slate-100/90 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 flex-shrink-0 cursor-pointer active:scale-95 transition-all shadow-xs ring-1 ring-slate-900/5 dark:ring-white/10"
+            class="search-profile-btn rounded-full overflow-hidden flex items-center justify-center bg-slate-100/90 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 flex-shrink-0 cursor-pointer active:scale-95 transition-all shadow-xs ring-1 ring-slate-900/5 dark:ring-white/10"
             title="User Profile" aria-label="User Profile">
             <svg id="profileIconGeneric" class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none"
               viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -352,6 +361,13 @@
               </svg>
             </button>
           </div>
+          <button id="settingsBtn" type="button" title="Settings" aria-label="Settings"
+            class="glass-no-border w-11 h-11 rounded-xl flex items-center justify-center hover:bg-white/80 dark:hover:bg-slate-700/50 transition-all active:scale-95 compact-btn">
+            <svg class="w-5 h-5 text-slate-600 dark:text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9.8 3h4.4l.7 2.3c.5.2 1 .5 1.4.8l2.3-.7 2.2 3.8-1.7 1.7a7 7 0 0 1 0 2.2l1.7 1.7-2.2 3.8-2.3-.7c-.4.3-.9.6-1.4.8l-.7 2.3H9.8l-.7-2.3c-.5-.2-1-.5-1.4-.8l-2.3.7-2.2-3.8 1.7-1.7a7 7 0 0 1 0-2.2L3.2 9.2l2.2-3.8 2.3.7c.4-.3.9-.6 1.4-.8L9.8 3Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -362,23 +378,23 @@
         <button type="button"
           class="mobile-quick-chip active flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 shadow-sm text-xs font-semibold text-slate-800 dark:text-slate-100 flex-shrink-0 active:scale-95 transition-all cursor-pointer"
           data-category="aura" id="auraLauncherChip">
-          <span class="text-teal-400 text-sm">✨</span>
+          <span data-ui-icon="sparkles" data-ui-icon-class="w-4 h-4 text-teal-500" class="contents"></span>
           <span class="font-bold">Ask Aura</span>
         </button>
 
         <button type="button"
           class="mobile-quick-chip flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 shadow-sm text-xs font-medium text-slate-800 dark:text-slate-100 flex-shrink-0 active:scale-95 transition-all cursor-pointer"
           data-category="radar">
-          <span class="text-xs">🌧️</span>
+          <span data-ui-icon="route-weather" data-ui-icon-class="w-4 h-4 text-sky-600 dark:text-sky-400" class="contents"></span>
           <span>Rain Radar</span>
         </button>
 
         <button type="button"
           class="mobile-quick-chip flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 shadow-sm text-xs font-medium text-slate-800 dark:text-slate-100 flex-shrink-0 active:scale-95 transition-all cursor-pointer"
-          data-category="route-weather" title="Check weather and road hazards along your route"
-          aria-label="Route Weather">
-          <span class="text-xs">🚗</span>
-          <span>Route Weather</span>
+          data-category="route-weather" title="Open Route Studio"
+          aria-label="Route Studio">
+          <span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4 text-indigo-600 dark:text-indigo-400" class="contents"></span>
+          <span>Route Studio</span>
         </button>
       </div>
     </div>
@@ -473,18 +489,8 @@
           <span id="googleLocationTitle" class="hidden">Select location</span>
         </div>
 
-        <!-- Right Side: Weather & AQI Badge (hidden until live location weather data is loaded) -->
+        <!-- Panel controls -->
         <div class="flex items-center gap-1.5 flex-shrink-0">
-          <button id="sheetWeatherAqiBadge" type="button"
-            class="aura-affordance hidden flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#2c2d30] border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
-            title="Current weather and air quality" aria-label="Open current weather details">
-            <span class="text-sm">--</span>
-            <span>--°</span>
-            <span class="text-slate-400 text-[10px]">•</span>
-            <span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>
-            <span class="text-[10px] font-bold text-slate-400">AQI --</span>
-          </button>
-
           <!-- Window Controls -->
           <button id="panelExpandWideBtn"
             class="hidden sm:flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer items-center justify-center"
@@ -520,6 +526,16 @@
         </div>
       </div>
 
+          <button id="sheetWeatherAqiBadge" type="button"
+            class="aura-affordance hidden flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#2c2d30] border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-xs cursor-pointer"
+            title="Current weather and air quality" aria-label="Open current weather details">
+            <span class="text-sm">--</span>
+            <span>--°</span>
+            <span class="text-slate-400 text-[10px]">•</span>
+            <span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>
+            <span class="text-[10px] font-bold text-slate-400">AQI --</span>
+          </button>
+
       <!-- Mobile Local Time row (full width below title on mobile, never cramped or truncated) -->
       <div id="mobilePanelTimeRow"
         class="flex sm:hidden items-center gap-1.5 px-4 pb-1 text-[11px] text-slate-500 dark:text-slate-400 select-text font-medium min-w-0">
@@ -541,129 +557,6 @@
         <p id="panelTimeLabel" class="select-text"></p>
         <div id="trustScore" class="inline-flex items-center"></div>
         <div id="freshnessLabel" class="ml-auto text-[10px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap"></div>
-      </div>
-
-      <!-- Location Detailed Address Card (Compact & Collapsible) -->
-      <div id="locationAddressCard"
-        class="mx-3 sm:mx-4 my-1 sm:my-1.5 p-2 sm:p-2.5 rounded-xl bg-white/95 dark:bg-[#25272a] border border-slate-200/80 dark:border-slate-700/60 shadow-2xs text-left transition-all select-text">
-        <div id="locationAddressHeader" class="flex items-center justify-between gap-1.5 cursor-pointer select-none"
-          role="button" tabindex="0" aria-label="Location address details" aria-expanded="false" aria-controls="locationAddressContent"
-          title="Click to view or hide address details">
-          <div class="flex flex-col min-w-0 flex-1 justify-center py-0.5">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-xs flex-shrink-0" aria-hidden="true">📍</span>
-              <div id="locationAddressSummary"
-                class="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate select-text cursor-pointer"
-                title="Click to view full address details">
-                <span class="text-slate-400">Resolving address...</span>
-              </div>
-            </div>
-            <!-- Dedicated Lat / Long Coordinates line (visible on mobile and compact screens in address tab) -->
-            <div id="locationAddressCoords"
-              class="flex sm:hidden items-center flex-wrap gap-1.5 pl-4 mt-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 select-text cursor-pointer"
-              title="Click to copy coordinates">
-              <span
-                class="text-[9px] font-sans font-bold tracking-wider text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/70 dark:border-teal-800/60 px-1 py-0.2 rounded flex-shrink-0 select-none">GPS</span>
-              <span id="locationAddressCoordsText" class="truncate font-mono select-text hover:underline"></span>
-              <span id="locationAddressTimeDivider"
-                class="hidden text-slate-300 dark:text-slate-600 select-none">•</span>
-              <span id="locationAddressTimeText"
-                class="hidden font-sans font-medium text-slate-600 dark:text-slate-300 select-text truncate"></span>
-            </div>
-          </div>
-          <div class="flex items-center gap-1 flex-shrink-0">
-            <button id="copyAddressBtn" type="button"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer active:scale-95"
-              title="Copy full address to clipboard" aria-label="Copy address">
-              <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
-              <span id="copyAddressBtnText">Copy</span>
-            </button>
-            <button id="toggleAddressCardBtn" type="button"
-              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 bg-slate-100/70 hover:bg-slate-200/80 dark:bg-slate-800/60 dark:hover:bg-slate-700 transition-colors cursor-pointer active:scale-95"
-              title="Show or hide address details" aria-expanded="false">
-              <span id="toggleAddressCardText">Details</span>
-              <svg id="toggleAddressCardIcon" class="w-3 h-3 transition-transform duration-200" fill="none"
-                viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <div id="locationAddressContent"
-          class="hidden mt-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/50 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-          <div class="py-1 text-[10px] text-slate-400 flex items-center gap-1.5 animate-pulse">
-            <span class="w-2.5 h-2.5 rounded-full border-2 border-teal-500/30 border-t-teal-500 animate-spin"></span>
-            <span>Resolving address hierarchy...</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Action buttons row: Flexible icons that fill in space rather than being rigid.
-           Previously "hidden sm:flex", which hid five real features on phones —
-           bookmark, share, set-as-wallpaper, navigate-here, and the alerts bell
-           that features/alerts.js injects into this row. Kept visible at every
-           width; the icon-only buttons below meet the 44px target via
-           CSS rather than by being removed from small screens. -->
-      <div id="panelActionsRow"
-        class="flex items-center justify-between gap-1 sm:gap-1.5 px-3 sm:px-5 pb-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-        <!-- Bookmark Star Toggle Button -->
-        <button id="favoriteToggleBtn"
-          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-400 hover:text-amber-500 transition-all shadow-xs active:scale-95 cursor-pointer"
-          title="Bookmark location" aria-label="Bookmark this location" aria-pressed="false">
-          <svg id="favoriteStarIcon" class="w-4 h-4 text-slate-400 transition-all duration-200" viewBox="0 0 24 24"
-            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
-            aria-hidden="true">
-            <polygon
-              points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-            </polygon>
-          </svg>
-          <span class="action-btn-label">Save</span>
-        </button>
-
-        <!-- Share Weather Button -->
-        <button id="shareWeatherBtn"
-          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-500 hover:text-primary transition-all shadow-xs active:scale-95 cursor-pointer"
-          title="Share weather" aria-label="Share weather">
-          <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
-            aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-          </svg>
-          <span class="action-btn-label">Share</span>
-        </button>
-
-        <!-- Set as Wallpaper Button -->
-        <button id="setWallpaperBtn"
-          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-500 hover:text-teal-500 transition-all shadow-xs active:scale-95 cursor-pointer"
-          title="Set as wallpaper" aria-label="Set this location as wallpaper" aria-pressed="false">
-          <svg id="wallpaperOutlineIcon" class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <polyline points="21 15 16 10 5 21" />
-          </svg>
-          <svg id="wallpaperFilledIcon" class="w-4 h-4 text-teal-400 hidden" fill="currentColor" viewBox="0 0 24 24"
-            aria-hidden="true">
-            <path
-              d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
-          </svg>
-          <span class="action-btn-label">Wallpaper</span>
-        </button>
-
-        <!-- Get Directions / Navigation Button -->
-        <button id="navigateHereBtn"
-          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-all shadow-xs active:scale-95 cursor-pointer"
-          title="Get Directions" aria-label="Get Directions">
-          <svg class="w-4 h-4 text-teal-600 dark:text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-            stroke-width="2.2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-          </svg>
-          <span class="action-btn-label">Route</span>
-        </button>
       </div>
 
       <!-- Weather Panel Navigation Tabs (Mobile & Desktop) -->
@@ -799,6 +692,129 @@
               --</div>
           </button>
         </div>
+
+      <!-- Action buttons row: Flexible icons that fill in space rather than being rigid.
+           Previously "hidden sm:flex", which hid five real features on phones —
+           bookmark, share, set-as-wallpaper, navigate-here, and the alerts bell
+           that features/alerts.js injects into this row. Kept visible at every
+           width; the icon-only buttons below meet the 44px target via
+           CSS rather than by being removed from small screens. -->
+      <div id="panelActionsRow"
+        class="flex items-center justify-between gap-1 sm:gap-1.5 px-3 sm:px-5 pb-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+        <!-- Bookmark Star Toggle Button -->
+        <button id="favoriteToggleBtn"
+          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-400 hover:text-amber-500 transition-all shadow-xs active:scale-95 cursor-pointer"
+          title="Bookmark location" aria-label="Bookmark this location" aria-pressed="false">
+          <svg id="favoriteStarIcon" class="w-4 h-4 text-slate-400 transition-all duration-200" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+            aria-hidden="true">
+            <polygon
+              points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
+            </polygon>
+          </svg>
+          <span class="action-btn-label">Save</span>
+        </button>
+
+        <!-- Share Weather Button -->
+        <button id="shareWeatherBtn"
+          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-500 hover:text-primary transition-all shadow-xs active:scale-95 cursor-pointer"
+          title="Share weather" aria-label="Share weather">
+          <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+          </svg>
+          <span class="action-btn-label">Share</span>
+        </button>
+
+        <!-- Set as Wallpaper Button -->
+        <button id="setWallpaperBtn"
+          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-slate-500 hover:text-teal-500 transition-all shadow-xs active:scale-95 cursor-pointer"
+          title="Set as wallpaper" aria-label="Set this location as wallpaper" aria-pressed="false">
+          <svg id="wallpaperOutlineIcon" class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+          <svg id="wallpaperFilledIcon" class="w-4 h-4 text-teal-400 hidden" fill="currentColor" viewBox="0 0 24 24"
+            aria-hidden="true">
+            <path
+              d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
+          </svg>
+          <span class="action-btn-label">Wallpaper</span>
+        </button>
+
+        <!-- Get Directions / Navigation Button -->
+        <button id="navigateHereBtn"
+          class="flex-1 flex items-center justify-center py-2 px-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/90 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-all shadow-xs active:scale-95 cursor-pointer"
+          title="Get Directions" aria-label="Get Directions">
+          <svg class="w-4 h-4 text-teal-600 dark:text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+            stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+          </svg>
+          <span class="action-btn-label">Route</span>
+        </button>
+      </div>
+
+      <!-- Location Detailed Address Card (Compact & Collapsible) -->
+      <div id="locationAddressCard"
+        class="mx-3 sm:mx-4 my-1 sm:my-1.5 p-2 sm:p-2.5 rounded-xl bg-white/95 dark:bg-[#25272a] border border-slate-200/80 dark:border-slate-700/60 shadow-2xs text-left transition-all select-text">
+        <div id="locationAddressHeader" class="flex items-center justify-between gap-1.5 cursor-pointer select-none"
+          role="button" tabindex="0" aria-label="Location address details" aria-expanded="false" aria-controls="locationAddressContent"
+          title="Click to view or hide address details">
+          <div class="flex flex-col min-w-0 flex-1 justify-center py-0.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-xs flex-shrink-0" aria-hidden="true">📍</span>
+              <div id="locationAddressSummary"
+                class="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate select-text cursor-pointer"
+                title="Click to view full address details">
+                <span class="text-slate-400">Resolving address...</span>
+              </div>
+            </div>
+            <!-- Dedicated Lat / Long Coordinates line (visible on mobile and compact screens in address tab) -->
+            <div id="locationAddressCoords"
+              class="flex sm:hidden items-center flex-wrap gap-1.5 pl-4 mt-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 select-text cursor-pointer"
+              title="Click to copy coordinates">
+              <span
+                class="text-[9px] font-sans font-bold tracking-wider text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/70 dark:border-teal-800/60 px-1 py-0.2 rounded flex-shrink-0 select-none">GPS</span>
+              <span id="locationAddressCoordsText" class="truncate font-mono select-text hover:underline"></span>
+              <span id="locationAddressTimeDivider"
+                class="hidden text-slate-300 dark:text-slate-600 select-none">•</span>
+              <span id="locationAddressTimeText"
+                class="hidden font-sans font-medium text-slate-600 dark:text-slate-300 select-text truncate"></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 flex-shrink-0">
+            <button id="copyAddressBtn" type="button"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer active:scale-95"
+              title="Copy full address to clipboard" aria-label="Copy address">
+              <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span id="copyAddressBtnText">Copy</span>
+            </button>
+            <button id="toggleAddressCardBtn" type="button"
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 bg-slate-100/70 hover:bg-slate-200/80 dark:bg-slate-800/60 dark:hover:bg-slate-700 transition-colors cursor-pointer active:scale-95"
+              title="Show or hide address details" aria-expanded="false">
+              <span id="toggleAddressCardText">Details</span>
+              <svg id="toggleAddressCardIcon" class="w-3 h-3 transition-transform duration-200" fill="none"
+                viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="locationAddressContent"
+          class="hidden mt-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/50 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+          <div class="py-1 text-[10px] text-slate-400 flex items-center gap-1.5 animate-pulse">
+            <span class="w-2.5 h-2.5 rounded-full border-2 border-teal-500/30 border-t-teal-500 animate-spin"></span>
+            <span>Resolving address hierarchy...</span>
+          </div>
+        </div>
+      </div>
 
         <!-- Minute-by-Minute Precipitation Nowcast (Phase 2 P0) -->
         <div id="nowcastSection"
@@ -2537,11 +2553,15 @@
       </svg>
     </button>
     <button id="zoomInBtn"
-      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 text-xl font-bold shadow-lg active:scale-95 cursor-pointer leading-none select-none"
-      title="Zoom in" aria-label="Zoom in">+</button>
+      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 shadow-lg active:scale-95 cursor-pointer leading-none select-none"
+      title="Zoom in" aria-label="Zoom in">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
     <button id="zoomOutBtn"
-      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 text-xl font-bold shadow-lg active:scale-95 cursor-pointer leading-none select-none"
-      title="Zoom out" aria-label="Zoom out">−</button>
+      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 shadow-lg active:scale-95 cursor-pointer leading-none select-none"
+      title="Zoom out" aria-label="Zoom out">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+    </button>
   </div>
 
   <!-- ============================================================ -->
@@ -2555,8 +2575,8 @@
       class="glass-card backdrop-blur-md bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700/80 shadow-lg rounded-full px-3 py-1.5 flex items-center gap-2 cursor-pointer hover:shadow-xl active:scale-95 transition-all text-xs font-semibold text-slate-800 dark:text-slate-100 group"
       title="Toggle map color indication key" aria-expanded="false" aria-controls="mapLegendCard">
       <span id="mapLegendPillIcon" class="text-sm">🧭</span>
-      <span id="mapLegendPillTitle" class="font-bold tracking-tight">Elevation Key</span>
-      <span id="elevationWarningBadge" title="Color scale represents terrain elevation, not temperature">
+      <span id="mapLegendPillTitle" class="font-bold tracking-tight">Map Key</span>
+      <span id="elevationWarningBadge" class="hidden" title="Terrain is not the temperature layer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
           <line x1="12" y1="9" x2="12" y2="13" />
@@ -2564,12 +2584,7 @@
         </svg>
         Elevation ≠ Temp
       </span>
-      <div id="mapLegendPillSwatches" class="flex items-center gap-0.5">
-        <span class="w-2.5 h-2.5 rounded-full bg-[#388e3c]" title="Lowlands (0-200m)"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-[#8bc34a]" title="Hills (200-500m)"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-[#f57c00]" title="Plateaus (500-1000m)"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-[#d32f2f]" title="Peaks (>1000m)"></span>
-      </div>
+      <div id="mapLegendPillSwatches" class="flex items-center gap-0.5"></div>
       <svg
         class="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200"
         fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -2586,11 +2601,9 @@
           <span id="mapLegendCardIcon" class="text-base">🧭</span>
           <div>
             <h4 id="mapLegendCardTitle"
-              class="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Topographic Elevation
-            </h4>
+              class="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Map Key</h4>
             <span id="mapLegendCardSubtitle"
-              class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Height Above Sea Level
-              (Relief)</span>
+              class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Basemap colors vary by map style</span>
           </div>
         </div>
         <button id="mapLegendCloseBtn" type="button"
@@ -2605,17 +2618,16 @@
 
       <!-- Notification Callout Badge -->
       <div id="mapLegendNotification"
-        class="px-2.5 py-1.5 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-[11px] font-medium text-amber-900 dark:text-amber-200 leading-snug">
-        <span>⚠️ <strong>Notice:</strong> Red, orange & green shades denote <strong>Elevation (Terrain)</strong>, not
-          temperature.</span>
+        class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-snug">
+        Basemap colors come from the selected map provider. Enable an overlay to see its color key.
       </div>
 
       <!-- Gradient Bar -->
       <div class="space-y-1">
-        <div id="mapLegendGradientBar" class="h-2.5 w-full rounded-md shadow-inner"
+        <div id="mapLegendGradientBar" class="hidden h-2.5 w-full rounded-md shadow-inner"
           style="background: linear-gradient(90deg, #388e3c, #8bc34a, #fbc02d, #f57c00, #d32f2f, #795548);"></div>
         <div id="mapLegendGradientLabels"
-          class="flex justify-between text-[9px] font-bold text-slate-500 dark:text-slate-400">
+          class="hidden flex justify-between text-[9px] font-bold text-slate-500 dark:text-slate-400">
           <span>0 m (Coast)</span>
           <span>500 m</span>
           <span>1,500 m+ (Peaks)</span>
@@ -2623,7 +2635,7 @@
       </div>
 
       <!-- Color Swatches Breakdown List -->
-      <div id="mapLegendSwatchesList" class="space-y-1.5 pt-1 text-[11px]">
+      <div id="mapLegendSwatchesList" class="hidden space-y-1.5 pt-1 text-[11px]">
         <div class="flex items-center gap-2">
           <span class="w-3 h-3 rounded-full bg-[#388e3c] flex-shrink-0"></span>
           <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">0 – 200
@@ -2663,119 +2675,63 @@
   <div id="mobileMapControls"
     class="map-controls-right fixed top-1/2 -translate-y-1/2 right-3 sm:right-4 z-[1001] pointer-events-auto flex flex-col gap-1.5 items-center">
     <!-- 1. Map Modes & Terrain Switcher (Street, Satellite, Terrain, Dark) -->
-    <button id="mapLayersBtn"
-      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer"
+    <button id="mapLayersBtn" type="button" aria-controls="mapLayersFlyout"
+      class="map-action-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer"
       title="Map layers and map style (L)" aria-label="Map layers and map style" aria-expanded="false">
-      <svg class="w-5 h-5 text-slate-700 dark:text-slate-200 transition-transform group-hover:scale-110 duration-200"
-        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-        stroke-linejoin="round">
-        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-        <polyline points="2 17 12 22 22 17"></polyline>
-        <polyline points="2 12 12 17 22 12"></polyline>
-      </svg>
+      <span class="map-control-icon text-slate-600 dark:text-slate-200" data-ui-icon="layers" data-ui-icon-class="w-5 h-5"></span>
     </button>
 
     <!-- 2. Day/Night Terminator Toggle (Sun / Moon Dual Hemisphere) -->
     <button id="terminatorToggleBtn"
-      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer"
+      class="map-action-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer text-amber-600 dark:text-amber-400"
       title="Toggle the global day/night boundary" aria-label="Toggle the global day and night boundary"
       aria-pressed="false">
-      <svg class="w-5 h-5 transition-transform group-hover:rotate-12 duration-300" viewBox="0 0 24 24" fill="none">
-        <defs>
-          <linearGradient id="termSunGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#f59e0b" />
-            <stop offset="100%" stop-color="#d97706" />
-          </linearGradient>
-          <linearGradient id="termMoonGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#475569" />
-            <stop offset="100%" stop-color="#1e293b" />
-          </linearGradient>
-        </defs>
-        <!-- Sun Left Hemisphere -->
-        <path d="M12 3.5a8.5 8.5 0 0 0 0 17V3.5z" fill="url(#termSunGrad)" />
-        <!-- Moon Right Hemisphere -->
-        <path d="M12 3.5a8.5 8.5 0 0 1 0 17V3.5z" fill="url(#termMoonGrad)" />
-        <!-- Sun Rays -->
-        <path d="M12 1v1.5M5.6 5.6l1.1 1.1M3 12h1.5M5.6 18.4l1.1-1.1M12 21.5V23" stroke="#f59e0b" stroke-width="1.3"
-          stroke-linecap="round" />
-        <!-- Star / Moon Accents -->
-        <circle cx="16" cy="9" r="0.9" fill="#94a3b8" opacity="0.85" />
-        <circle cx="15.5" cy="15" r="1.2" fill="#94a3b8" opacity="0.85" />
-      </svg>
+      <span class="map-control-icon" data-ui-icon="sun-moon" data-ui-icon-class="w-5 h-5"></span>
     </button>
 
     <!-- 3. Explore Global Weather Extremes (Dynamic Globe & Weather Energy Bolt) -->
     <button id="extremesBtn"
-      class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer"
+      class="map-action-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 group cursor-pointer text-amber-600 dark:text-amber-400"
       title="Explore global weather extremes" aria-label="Explore global weather extremes">
-      <svg class="w-5 h-5 text-amber-500 dark:text-amber-400 transition-transform group-hover:scale-110 duration-200"
-        viewBox="0 0 24 24" fill="none" stroke="currentColor">
-        <!-- Globe Outline -->
-        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" opacity="0.45" />
-        <ellipse cx="12" cy="12" rx="4.5" ry="9" stroke="currentColor" stroke-width="1.2" opacity="0.35" />
-        <path d="M3 12h18" stroke="currentColor" stroke-width="1.2" opacity="0.35" />
-        <!-- Extreme Weather Lightning / Energy Bolt -->
-        <path d="M13 2.5L6.5 12h5l-1.5 8.5 7.5-10.5h-5.5L13 2.5z" fill="#f59e0b" stroke="#d97706" stroke-width="1.2"
-          stroke-linejoin="round" />
-      </svg>
+      <span class="map-control-icon" data-ui-icon="zap" data-ui-icon-class="w-5 h-5"></span>
     </button>
 
     <!-- 4. Radar Toggle -->
     <div id="radarControls" class="relative pointer-events-auto">
       <button id="radarToggleBtn"
-        class="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 cursor-pointer"
+        class="map-action-control relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 cursor-pointer text-sky-600 dark:text-sky-400"
         title="Show or hide the precipitation radar" aria-label="Show or hide precipitation radar" aria-pressed="false">
-        <svg class="w-5 h-5 text-sky-600 dark:text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" opacity="0.35" />
-          <circle cx="12" cy="12" r="5" opacity="0.55" />
-          <path d="M12 12L17.5 6.5" />
-          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-        </svg>
+        <span class="map-control-icon" data-ui-icon="radar" data-ui-icon-class="w-5 h-5"></span>
         <span id="radarDot"
           class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500 transition-all duration-300 shadow-sm"
           aria-hidden="true"></span>
       </button>
       <button id="radarCollapsedBtn"
-        class="hidden w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95"
+        class="map-action-control hidden w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 shadow-lg active:scale-95 text-slate-500"
         title="Expand radar panel" aria-label="Expand radar panel">
-        <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
-          aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
-        </svg>
+        <span class="map-control-icon" data-ui-icon="chevron-up" data-ui-icon-class="w-5 h-5"></span>
       </button>
     </div>
 
     <!-- 5. Share Location Button -->
     <button id="mobileFloatingShareBtn" type="button"
-      class="mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 shadow-lg active:scale-95 cursor-pointer"
+      class="map-action-control mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 shadow-lg active:scale-95 cursor-pointer"
       title="Share location" aria-label="Share location">
-      <svg class="w-5 h-5 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-        stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round"
-          d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-      </svg>
+      <span class="map-control-icon" data-ui-icon="share" data-ui-icon-class="w-5 h-5"></span>
     </button>
 
     <!-- 6. Locate Me / Compass GPS Button -->
     <button id="mobileLocationFab" type="button"
-      class="sm:hidden mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-teal-600 dark:text-teal-400 shadow-lg active:scale-95 cursor-pointer"
+      class="map-action-control sm:hidden mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-teal-600 dark:text-teal-400 shadow-lg active:scale-95 cursor-pointer"
       title="My Location (GPS)" aria-label="Find my location">
-      <svg class="w-5 h-5 text-teal-600 dark:text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-        stroke-width="2">
-        <circle cx="12" cy="12" r="3.5" />
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-      </svg>
+      <span class="map-control-icon" data-ui-icon="locate" data-ui-icon-class="w-5 h-5"></span>
     </button>
 
     <!-- 7. Directions FAB Button -->
     <button id="mobileDirectionsFab" type="button"
-      class="mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-teal-600 dark:text-teal-400 shadow-lg active:scale-95 cursor-pointer"
+      class="map-action-control mobile-floating-control w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl glass bg-white/85 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-700 transition-all border border-slate-200/70 dark:border-slate-700/60 text-teal-600 dark:text-teal-400 shadow-lg active:scale-95 cursor-pointer"
       title="Get Directions" aria-label="Get Directions">
-      <svg class="w-5 h-5 text-teal-600 dark:text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-        stroke-width="2.2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-      </svg>
+      <span class="map-control-icon" data-ui-icon="navigation" data-ui-icon-class="w-5 h-5"></span>
     </button>
   </div>
 
@@ -2837,11 +2793,11 @@
           <svg id="radarPlayIcon" class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24"
             stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
-              d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              d="M7 4l13 8-13 8z" />
           </svg>
           <svg id="radarPauseIcon" class="w-4 h-4 text-slate-600 dark:text-slate-300 hidden" fill="none"
             viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14m8-14v14" />
           </svg>
         </button>
         <span id="radarTimeLabel"
@@ -2873,7 +2829,7 @@
     class="hidden fixed inset-0 z-[1240] bg-black/40 backdrop-blur-[2px] sm:hidden transition-opacity"></div>
 
   <!-- Floating Map Style Flyout Menu -->
-  <div id="mapLayersFlyout"
+  <div id="mapLayersFlyout" role="dialog" aria-labelledby="mapLayersTitle"
     class="hidden fixed z-[1250] p-3.5 rounded-2xl glass-no-border bg-white/95 dark:bg-slate-900/95 shadow-2xl border border-slate-200/70 dark:border-slate-700/60 w-[min(340px,calc(100vw-1.5rem))] sm:w-[280px] max-h-[calc(100dvh-5rem)] sm:max-h-[calc(100dvh-4rem)] flex flex-col min-h-0 overflow-hidden overscroll-contain custom-scrollbar animate-in fade-in zoom-in-95 duration-150 backdrop-blur-xl">
     <!-- Hidden compatibility elements for state & tests -->
     <span id="mapLayersActiveBadge"
@@ -2883,21 +2839,41 @@
     <!-- Map Layers Fixed Header -->
     <div id="mapLayersHeader" class="flex-shrink-0 pb-2.5 border-b border-slate-200/60 dark:border-slate-700/50">
       <div class="flex items-center justify-between mb-1.5" id="mapLayersHeaderTitle">
-        <label for="mapModeSelectDropdown"
-          class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Map
-          Mode</label>
+        <h2 id="mapLayersTitle" class="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">Map layers</h2>
         <div class="flex items-center gap-1">
           <span class="text-[10px] text-slate-400 font-mono hidden sm:inline mr-1" id="mapLayersShortcutHint">Press
             L</span>
           <button id="closeMapLayersBtn" type="button"
             class="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer touch-target"
-            title="Close map modes" aria-label="Close map modes">
+            title="Close map layers" aria-label="Close map layers">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- Map Layers Scrollable Body -->
+    <div id="mapLayersBody" class="space-y-3 overflow-y-auto overscroll-contain pt-2.5 flex-1 min-h-0 custom-scrollbar">
+      <div class="space-y-2" role="group" aria-labelledby="mapStyleHeading">
+        <h3 id="mapStyleHeading" class="layer-group-header">Map style</h3>
+        <div class="map-style-grid">
+          <button type="button" class="map-style-card" data-map-style="street" aria-pressed="false">
+            <span class="map-style-preview" aria-hidden="true"></span><span>Street</span>
+          </button>
+          <button type="button" class="map-style-card" data-map-style="hybrid" aria-pressed="false">
+            <span class="map-style-preview" aria-hidden="true"></span><span>Satellite</span>
+          </button>
+          <button type="button" class="map-style-card" data-map-style="terrain" aria-pressed="false">
+            <span class="map-style-preview" aria-hidden="true"></span><span>Terrain</span>
+          </button>
+          <button type="button" class="map-style-card" data-map-style="dark" aria-pressed="false">
+            <span class="map-style-preview" aria-hidden="true"></span><span>Dark</span>
+          </button>
+        </div>
+      </div>
+      <label for="mapModeSelectDropdown" class="layer-group-header block">All map styles</label>
       <div class="flex items-center gap-1.5 w-full">
         <button id="prevMapModeBtn" type="button"
           class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer flex-shrink-0"
@@ -2908,20 +2884,19 @@
         </button>
         <div class="relative flex-1 min-w-0">
           <select id="mapModeSelectDropdown"
-            class="w-full bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-900 dark:text-slate-100 border border-slate-300/80 dark:border-slate-600/80 rounded-xl pl-2.5 pr-7 py-2 text-xs font-bold truncate cursor-pointer outline-none transition-all appearance-none focus:ring-2 focus:ring-primary/40 focus:border-primary shadow-xs"
-            aria-label="Select map mode">
-            <option value="street">🗺️ Default (Street)</option>
-            <option value="hybrid">🔀 Hybrid (Sat + Labels)</option>
-            <option value="terrain">🏔️ Terrain (Topographic)</option>
-            <option value="hillshade">⛰️ Hillshade (Elevation)</option>
-            <option value="opentopo">🧭 OpenTopoMap</option>
-            <option value="ocean">🌊 Ocean (Bathymetry)</option>
-            <option value="natgeo">🌍 National Geographic</option>
-            <option value="dark">🌙 Dark Mode</option>
-            <option value="gray">⬜ Light Gray (Canvas)</option>
-            <option value="darkgray">⬛ Dark Gray (Canvas)</option>
-            <option value="hillshadedark">🌒 Dark Hillshade (Elevation)</option>
-            <option value="transport">🛣️ Transportation</option>
+            class="w-full bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-900 dark:text-slate-100 border border-slate-300/80 dark:border-slate-600/80 rounded-xl pl-2.5 pr-7 py-2 text-xs font-bold truncate cursor-pointer outline-none transition-all appearance-none focus:ring-2 focus:ring-primary/40 focus:border-primary shadow-xs">
+            <option value="street">Street</option>
+            <option value="hybrid">Satellite</option>
+            <option value="terrain">Terrain</option>
+            <option value="hillshade">Hillshade</option>
+            <option value="opentopo">OpenTopoMap</option>
+            <option value="ocean">Ocean</option>
+            <option value="natgeo">National Geographic</option>
+            <option value="dark">Dark</option>
+            <option value="gray">Light gray</option>
+            <option value="darkgray">Dark gray</option>
+            <option value="hillshadedark">Dark hillshade</option>
+            <option value="transport">Transportation</option>
           </select>
           <div class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -2937,10 +2912,6 @@
           </svg>
         </button>
       </div>
-    </div>
-
-    <!-- Map Layers Scrollable Body -->
-    <div id="mapLayersBody" class="space-y-3 overflow-y-auto overscroll-contain pt-2.5 flex-1 min-h-0 custom-scrollbar">
       <div class="layer-group-header px-0.5 pt-0 pb-0.5">
         <span>Basemap &amp; Labels</span>
       </div>
@@ -2953,8 +2924,8 @@
             <span aria-hidden="true">&#x1F3F7;&#xFE0F;</span>
           </div>
           <div>
-            <span class="text-[10px] font-semibold text-slate-700 dark:text-slate-300 block">Place Labels</span>
-            <span id="placeLabelsDetail" class="text-[9px] text-slate-400 block">City &amp; road names on imagery</span>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Place Labels</span>
+            <span id="placeLabelsDetail" class="text-[11px] text-slate-600 dark:text-slate-400 block">City &amp; road names on imagery</span>
           </div>
         </div>
         <label class="relative inline-flex items-center cursor-pointer">
@@ -2998,7 +2969,7 @@
           <div class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-xs">
             <span>🏔️</span>
           </div>
-          <span class="text-[10px] font-semibold text-slate-700 dark:text-slate-300">Terrain Overlay</span>
+          <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Terrain Overlay</span>
         </div>
         <label class="relative inline-flex items-center cursor-pointer">
           <input type="checkbox" id="terrainOverlayToggle" class="sr-only peer" aria-label="Terrain overlay" />
@@ -3018,8 +2989,8 @@
             <span>🌡️</span>
           </div>
           <div>
-            <span class="text-[10px] font-semibold text-slate-700 dark:text-slate-300 block">Temperature Grid</span>
-            <span class="text-[9px] text-slate-400 block">Live °C readings & color scale</span>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Temperature Grid</span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 block">Live readings and color scale</span>
           </div>
         </div>
         <label class="relative inline-flex items-center cursor-pointer">
@@ -3038,8 +3009,8 @@
             <span>🗺️</span>
           </div>
           <div>
-            <span class="text-[10px] font-semibold text-slate-700 dark:text-slate-300 block">Map Key / Legend</span>
-            <span class="text-[9px] text-slate-400 block">On-map color indication</span>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Map Key / Legend</span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 block">On-map color scale</span>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -3064,8 +3035,8 @@
             <span>📅</span>
           </div>
           <div>
-            <span class="text-[10px] font-semibold text-slate-700 dark:text-slate-300 block">Timeline Slider</span>
-            <span class="text-[9px] text-slate-400 block">Bottom date & time bar</span>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Timeline Slider</span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 block">Bottom date &amp; time bar</span>
           </div>
         </div>
         <label class="relative inline-flex items-center cursor-pointer">
@@ -3246,7 +3217,7 @@
         <div class="border-t border-slate-100 dark:border-slate-800/40 my-3"></div>
 
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Version 20.3.0 · No API keys, no tracking, and no ads. Weather data provided by Open-Meteo under CC BY 4.0.
+          Version 20.7.0 · No API keys, no tracking, and no ads. Weather data provided by Open-Meteo under CC BY 4.0.
         </p>
       </div>
       <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-b-2xl">
@@ -3371,11 +3342,43 @@
           </svg></button>
       </div>
       <div class="p-4 space-y-4" id="accountDialogContent">
+  <div id="pwaInstallBanner"
+    class="hidden sm:hidden flex items-center justify-between gap-2 border-t border-slate-200/60 pt-3 dark:border-slate-700/50"
+    role="group" aria-label="App installation">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div
+        class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center text-base font-bold flex-shrink-0 shadow-sm">
+        📲</div>
+      <div class="min-w-0">
+        <div class="text-xs font-bold text-slate-900 dark:text-white ">Install Aurafisky</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 flex-shrink-0">
+      <button id="pwaInstallBannerBtn"
+        class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer">Install</button>
+      <button id="pwaInstallBannerCloseBtn"
+        class="p-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-400 transition-colors cursor-pointer"
+        aria-label="Dismiss install banner">✕</button>
+    </div>
+  </div>
+
         <div id="accountLoggedOut" class="space-y-3">
           <p class="text-sm text-slate-600 dark:text-slate-400 text-center">Sign in to sync favorites, home location &
             settings across devices.</p>
-          <button id="googleSignInBtn"
-            class="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-medium">
+          <div class="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 p-3">
+            <input id="accountTermsCheckbox" type="checkbox" class="account-terms-checkbox mt-0.5 shrink-0 cursor-pointer"
+              aria-describedby="accountTermsCopy" />
+            <div id="accountTermsCopy" class="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <label for="accountTermsCheckbox">I agree to the </label>
+              <button id="accountTermsLink" type="button" class="font-semibold text-teal-700 dark:text-teal-300 underline underline-offset-2 hover:text-teal-800 dark:hover:text-teal-200">Terms &amp; Conditions</button>
+              <span> and acknowledge the </span>
+              <a href="https://sites.google.com/view/aurafisky-privacypolicy/home" target="_blank" rel="noopener noreferrer"
+                class="font-semibold text-teal-700 dark:text-teal-300 underline underline-offset-2 hover:text-teal-800 dark:hover:text-teal-200">Privacy Policy</a>.
+              <span id="accountTermsRequired" class="block mt-1 text-slate-500 dark:text-slate-400">Accept to continue with Google.</span>
+            </div>
+          </div>
+          <button id="googleSignInBtn" disabled
+            class="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent">
             <svg class="w-5 h-5" viewBox="0 0 24 24">
               <path fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -3407,11 +3410,6 @@
           <button id="googleSignOutBtn"
             class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-medium text-red-600 dark:text-red-400">Sign
             out</button>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-150 dark:border-slate-700/40">
-          <button id="accountSettingsBtn"
-            class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-medium text-slate-700 dark:text-slate-300">⚙️
-            Settings</button>
         </div>
       </div>
     </div>
@@ -3941,7 +3939,7 @@
         <h4 class="font-semibold">Offline Use</h4>
         <p>Install as PWA for full offline access. Recent weather data cached in IndexedDB.</p>
         <h4 class="font-semibold">License</h4>
-        <p>Version 20.3.0 · Proprietary. All rights reserved. Copyright &copy; 2026 Aurafisky.</p>
+        <p>Version 20.7.0 · Proprietary. All rights reserved. Copyright &copy; 2026 Aurafisky.</p>
       </div>
       <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-b-2xl flex gap-3"><button id="termsAcceptBtn"
           class="flex-1 bg-primary hover:bg-primary-dark text-white font-semibold py-2.5 rounded-xl transition-colors">Accept
@@ -4020,19 +4018,33 @@
   <div id="extremesPanel"
     class="hidden fixed inset-0 z-[1500] items-center justify-center bg-black/40 backdrop-blur-sm pointer-events-auto"
     style="display:none" role="dialog" aria-modal="true" aria-labelledby="extremesTitle">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-sm w-full mx-4 max-h-[80vh] overflow-y-auto">
-      <div class="p-4 border-b border-slate-200/50 dark:border-slate-700/30 flex items-center justify-between">
-        <h3 id="extremesTitle" class="text-base font-bold text-slate-900 dark:text-white">🎲 Explore Extremes</h3>
-        <button id="extremesCloseBtn" aria-label="Close"
+    <div id="extremesDialog" class="extremes-dialog bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full overflow-hidden flex flex-col">
+      <div class="p-4 border-b border-slate-200/70 dark:border-slate-700/50 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="extremesTitle" class="text-base font-bold text-slate-900 dark:text-white">🎲 Explore Extremes</h3>
+          <p id="extremesSubtitle" class="mt-1 text-xs text-slate-500 dark:text-slate-400">Comparing conditions across tracked locations</p>
+        </div>
+        <div class="flex items-center gap-1 flex-shrink-0">
+          <button id="extremesExpandBtn" type="button" aria-label="Expand to full screen" aria-pressed="false" title="Expand to full screen"
+            class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <svg id="extremesExpandIcon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+            </svg>
+            <svg id="extremesCollapseIcon" class="hidden w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5" />
+            </svg>
+          </button>
+          <button id="extremesCloseBtn" type="button" aria-label="Close Explore Extremes"
           class="p-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-600/40 transition-colors">
           <svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
             aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
-        </button>
+          </button>
+        </div>
       </div>
-      <div id="extremesList" class="p-3 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
-        <div class="text-center py-6 text-slate-400 text-xs">Checking live conditions worldwide…</div>
+      <div id="extremesList" class="extremes-list p-4 text-sm text-slate-600 dark:text-slate-300">
+        <div class="text-center py-6 text-slate-400 text-xs">Checking model estimates across tracked locations…</div>
       </div>
     </div>
   </div>
@@ -4060,7 +4072,19 @@
       <span id="mobileNavHomeLabel" class="text-[11px] font-semibold mt-0.5">Set Home</span>
     </button>
 
-    <!-- 2. Route Weather Tab (Folded Map Icon) -->
+    <button id="mobileNavWeatherBtn" type="button"
+      class="mobile-nav-btn aura-tab-btn google-tab-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-500 dark:text-slate-400 cursor-pointer"
+      aria-controls="weatherPanel" aria-expanded="false">
+      <div class="aura-pill-indicator google-pill-indicator px-4 py-1 rounded-full">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 16a4 4 0 0 0-3.4-4 5.5 5.5 0 0 0-10.4 1.5A3.5 3.5 0 0 0 7 20h9a4 4 0 0 0 4-4Z" />
+          <path d="M12 3v2M5 5l1.5 1.5M3 11h2M19 5l-1.5 1.5" />
+        </svg>
+      </div>
+      <span class="text-[11px] font-semibold mt-0.5">Weather</span>
+    </button>
+
+    <!-- Route Weather -->
     <button id="mobileNavRouteBtn" type="button"
       class="mobile-nav-btn aura-tab-btn google-tab-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-500 dark:text-slate-400 cursor-pointer select-none"
       aria-label="Route Weather" title="Route Weather">
@@ -4072,7 +4096,7 @@
             d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
         </svg>
       </div>
-      <span class="text-[11px] font-semibold mt-0.5">Route Weather</span>
+      <span class="text-[11px] font-semibold mt-0.5">Route</span>
     </button>
 
     <!-- 3. Favourite Locations Tab (Star Icon) -->
@@ -4087,12 +4111,31 @@
             d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
         </svg>
       </div>
-      <span class="text-[11px] font-semibold mt-0.5">Favourites</span>
+      <span class="text-[11px] font-semibold mt-0.5">Saved</span>
     </button>
 
-    <!-- Retained for automated test suite compatibility & deep feature integration -->
-    <button id="mobileNavWeatherBtn" type="button" class="mobile-nav-btn hidden" aria-label="Weather card"></button>
-    <button id="mobileNavLayersBtn" type="button" class="mobile-nav-btn hidden" aria-label="Map layers"></button>
+    <button id="mobileNavLayersBtn" type="button"
+      class="mobile-nav-btn aura-tab-btn google-tab-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-500 dark:text-slate-400 cursor-pointer"
+      aria-controls="mapLayersFlyout" aria-expanded="false">
+      <div class="aura-pill-indicator google-pill-indicator px-4 py-1 rounded-full">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m12 2 10 5-10 5L2 7l10-5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
+        </svg>
+      </div>
+      <span class="text-[11px] font-semibold mt-0.5">Layers</span>
+    </button>
+
+    <button id="mobileNavSettingsBtn" type="button"
+      class="mobile-nav-btn aura-tab-btn google-tab-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-500 dark:text-slate-400 cursor-pointer"
+      aria-label="Settings" title="Settings">
+      <div class="aura-pill-indicator google-pill-indicator px-4 py-1 rounded-full">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.8 3h4.4l.7 2.3c.5.2 1 .5 1.4.8l2.3-.7 2.2 3.8-1.7 1.7a7 7 0 0 1 0 2.2l1.7 1.7-2.2 3.8-2.3-.7c-.4.3-.9.6-1.4.8l-.7 2.3H9.8l-.7-2.3c-.5-.2-1-.5-1.4-.8l-2.3.7-2.2-3.8 1.7-1.7a7 7 0 0 1 0-2.2L3.2 9.2l2.2-3.8 2.3.7c.4-.3.9-.6 1.4-.8L9.8 3Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </div>
+      <span class="text-[11px] font-semibold mt-0.5">Settings</span>
+    </button>
   </nav>
 
   <!-- ============================================================ -->
@@ -4203,11 +4246,7 @@
     <!-- Header -->
     <div class="px-3 py-2 flex items-center justify-between border-b border-slate-200/50 dark:border-slate-700/50">
       <div class="flex items-center gap-1.5 min-w-0">
-        <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-          stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round"
-            d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-        </svg>
+        <span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4 text-indigo-500 shrink-0"></span>
         <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">Route Weather</span>
         <span id="routeDropdownStatusBadge"
           class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 shrink-0">Ready</span>
@@ -4270,10 +4309,10 @@
         <!-- Open Route Weather Option -->
         <button id="routeDropdownOpenStudioBtn" type="button"
           class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all cursor-pointer">
-          <span class="text-base shrink-0">🚗</span>
+        <span data-ui-icon="route-drive" data-ui-icon-class="w-5 h-5 shrink-0"></span>
           <div class="min-w-0 flex-1">
             <div class="font-bold flex items-center justify-between">
-              <span>Route Weather</span>
+              <span>Open Route Studio</span>
               <span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 font-bold">Live</span>
             </div>
             <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">Check weather and road hazards along
@@ -4281,13 +4320,13 @@
           </div>
         </button>
 
-        <!-- Close Route Weather Option (conditional: if open) -->
+        <!-- Close Route Studio Option (conditional: if open) -->
         <button id="routeDropdownCloseStudioBtn" type="button"
           class="hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer">
           <span class="text-base shrink-0">✕</span>
           <div class="min-w-0 flex-1">
-            <div class="font-bold">Close Route Weather</div>
-            <div class="text-[10px] text-slate-400 truncate">Exit route weather view</div>
+            <div class="font-bold">Close Route Studio</div>
+            <div class="text-[10px] text-slate-400 truncate">Close the route planning workspace</div>
           </div>
         </button>
       </div>
@@ -4325,6 +4364,20 @@
           </div>
         </div>
         <div class="flex items-center gap-1 flex-shrink-0">
+          <button id="auraCopyBtn" type="button"
+            class="p-2 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-500 dark:text-slate-300 transition-colors cursor-pointer"
+            aria-label="Copy latest Aura answer" title="Copy latest answer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+            </svg>
+          </button>
+          <button id="auraExpandBtn" type="button"
+            class="p-2 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-500 dark:text-slate-300 transition-colors cursor-pointer"
+            aria-label="Expand Aura to full screen" aria-pressed="false" title="Expand to full screen">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+            </svg>
+          </button>
           <button id="auraResetBtn" type="button"
             class="p-2 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
             aria-label="Clear Aura conversation" title="Clear conversation">
@@ -4357,7 +4410,7 @@
       <div
         class="p-3 sm:p-4 sm:px-6 border-t border-slate-200/70 dark:border-slate-800/80 bg-white dark:bg-[#202124] flex items-center gap-2.5">
         <input id="auraInput" type="text" autocomplete="off"
-          placeholder="Ask about rain, your commute, workouts, UV, sunset, outdoor plans…"
+          placeholder="Ask Aura…" aria-label="Message Aura"
           class="flex-1 min-w-0 bg-slate-100 dark:bg-[#2c2d30] border border-slate-200/60 dark:border-slate-700/60 outline-none rounded-full px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:ring-2 focus:ring-teal-500/50 transition-all" />
         <button id="auraMicBtn" type="button"
           class="hidden p-2.5 sm:p-3 rounded-full bg-slate-100 dark:bg-[#2c2d30] text-slate-500 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 items-center justify-center cursor-pointer active:scale-95 transition-all flex-shrink-0"
@@ -4369,7 +4422,7 @@
           </svg>
         </button>
         <button id="auraSendBtn" type="button"
-          class="p-2.5 sm:p-3 rounded-full bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer active:scale-95 transition-all flex-shrink-0 shadow-md shadow-teal-600/25"
+          class="p-2.5 sm:p-3 rounded-full bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer active:scale-95 transition-all flex-shrink-0 shadow-md shadow-teal-600/25 disabled:opacity-50 disabled:cursor-wait"
           aria-label="Send message to Aura">
           <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"
             aria-hidden="true">
@@ -4390,28 +4443,6 @@
   <!-- ============================================================ -->
   <!-- MOBILE PWA INSTALL PROMPT BANNER                             -->
   <!-- ============================================================ -->
-  <div id="pwaInstallBanner"
-    class="hidden sm:hidden fixed top-16 left-3 right-3 z-[1040] glass rounded-2xl p-3 border border-primary/20 shadow-xl flex items-center justify-between gap-3 animate-in slide-in-from-top-4 pointer-events-auto"
-    role="alert">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <div
-        class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center text-base font-bold flex-shrink-0 shadow-sm">
-        📲</div>
-      <div class="min-w-0">
-        <div class="text-xs font-bold text-slate-900 dark:text-white truncate">Install Aurafisky App</div>
-        <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">Offline radar & faster full-screen maps
-        </div>
-      </div>
-    </div>
-    <div class="flex items-center gap-1.5 flex-shrink-0">
-      <button id="pwaInstallBannerBtn"
-        class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer">Install</button>
-      <button id="pwaInstallBannerCloseBtn"
-        class="p-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-400 transition-colors cursor-pointer"
-        aria-label="Dismiss install banner">✕</button>
-    </div>
-  </div>
-
   <!-- ============================================================ -->
   <!-- OFFLINE BANNER                                               -->
   <!-- ============================================================ -->
@@ -4440,115 +4471,38 @@
   <!-- ============================================================ -->
   <!-- LOADING OVERLAY                                              -->
   <!-- ============================================================ -->
-  <div id="loadingOverlay"
-    class="fixed inset-0 z-[2000] flex items-center justify-center pointer-events-auto"
-    role="status" aria-live="polite" aria-label="Loading Aurafisky">
-    <div class="loader-backdrop-glow" aria-hidden="true"></div>
-    <div class="loader-stage relative flex flex-col items-center text-center px-6 w-full max-w-xs sm:max-w-sm">
-      <!-- Precision Meteorological Radar Dial -->
-      <div class="loader-orb relative flex items-center justify-center mb-5" aria-hidden="true">
-        <div class="loader-aura"></div>
-        <div class="loader-sweep"></div>
-        <svg class="loader-dial w-full h-full" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="loaderArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#2dd4bf" />
-              <stop offset="55%" stop-color="#14b8a6" />
-              <stop offset="100%" stop-color="#38bdf8" />
-            </linearGradient>
-            <linearGradient id="loaderSunGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#ff9f1c" />
-              <stop offset="100%" stop-color="#e84c3c" />
-            </linearGradient>
-            <linearGradient id="loaderSunRayGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#ffb347" />
-              <stop offset="100%" stop-color="#ff8a00" />
-            </linearGradient>
-            <linearGradient id="loaderCloudTopGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="100%" stop-color="#e0f2fe" />
-            </linearGradient>
-            <linearGradient id="loaderCloudFrontGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#f8fafc" />
-              <stop offset="100%" stop-color="#bae6fd" />
-            </linearGradient>
-            <linearGradient id="loaderWindGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#64748b" />
-              <stop offset="100%" stop-color="#94a3b8" />
-            </linearGradient>
-          </defs>
-
-          <!-- Outer calibrated compass bezel (24 ticks around r=55) -->
-          <circle cx="60" cy="60" r="55" class="loader-bezel-ring" stroke-width="1.25" stroke-dasharray="1.5 12.9" />
-
-          <!-- Orbiting satellite beacon locked to r=55 geometry -->
-          <g class="loader-orbit">
-            <circle cx="60" cy="5" r="5" class="loader-orbit-halo" />
-            <circle cx="60" cy="5" r="2.75" class="loader-orbit-dot" />
-          </g>
-
-          <!-- Progress ring track + live fill (r=47, circumference=295.31) -->
-          <g transform="rotate(-90 60 60)">
-            <circle cx="60" cy="60" r="47" class="loader-track-ring" stroke-width="3.25" />
-            <circle id="loaderProgressRing" cx="60" cy="60" r="47"
-              stroke="url(#loaderArcGrad)" stroke-width="3.5" stroke-linecap="round"
-              stroke-dasharray="295.31" stroke-dashoffset="259.87" />
-          </g>
-
-          <!-- Inner frosted instrument lens -->
-          <circle cx="60" cy="60" r="35" class="loader-lens" stroke-width="1" />
-
-          <!-- Full Aurafisky vector mark (instant byte-1 paint before icon PNG settles) -->
-          <g transform="translate(60 60)">
-            <g class="loader-mark">
-              <g transform="scale(0.56) translate(-50 -46)">
-                <g fill="url(#loaderSunRayGrad)" opacity="0.92">
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(-60, 50, 36)" />
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(-35, 50, 36)" />
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(-10, 50, 36)" />
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(15, 50, 36)" />
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(40, 50, 36)" />
-                  <polygon points="50,11 46.5,18 53.5,18" transform="rotate(65, 50, 36)" />
-                </g>
-                <circle cx="50" cy="36" r="18" fill="url(#loaderSunGrad)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" />
-                <path d="M 28,52 h 22 a 7,7 0 0,0 7,-7 a 8,8 0 0,0 -6,-7.7 a 11,11 0 0,0 -19,-2.3 a 8,8 0 0,0 -9,8 a 7,7 0 0,0 5,9 z"
-                  fill="url(#loaderCloudTopGrad)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" />
-                <path d="M 62,40 h 11 C 76,40 78,38 78,36 C 78,34 76,32 74,32 C 72,32 71,34 72,36"
-                  stroke="url(#loaderWindGrad)" stroke-width="2.5" stroke-linecap="round" fill="none" />
-                <path d="M 67,48 h 11 C 81,48 83,50 83,52 C 83,54 81,56 79,56 C 77,56 76,54 77,52"
-                  stroke="url(#loaderWindGrad)" stroke-width="2.5" stroke-linecap="round" fill="none" />
-                <path d="M 40,64 h 24 a 8,8 0 0,0 8,-8 a 9,9 0 0,0 -7,-8.7 a 13,13 0 0,0 -22,-2.6 a 9,9 0 0,0 -10,9.3 a 8,8 0 0,0 5,10 z"
-                  fill="url(#loaderCloudFrontGrad)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" />
-                <line x1="44" y1="72" x2="42" y2="78" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round" />
-                <line x1="54" y1="72" x2="52" y2="78" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round" />
-                <line x1="64" y1="72" x2="62" y2="78" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round" />
-              </g>
-            </g>
+  <div id="loadingOverlay" class="fixed inset-0 z-[2000] pointer-events-auto" aria-label="Loading Aurafisky">
+    <div class="loader-stage">
+      <div class="loader-map" aria-hidden="true">
+        <svg class="loader-contours" viewBox="0 0 480 200" preserveAspectRatio="xMidYMid slice" fill="none">
+          <g stroke="currentColor">
+            <path d="M-40 172C37 174 36 108 99 109S176 165 244 154 329 79 386 70 470 111 519 58"/>
+            <path d="M-42 188C47 196 50 125 97 124S172 180 250 169 340 94 392 84 477 127 520 73"/>
+            <path d="M-38 204C56 211 58 141 99 139S169 196 253 184 353 109 398 99 480 145 515 91"/>
+            <path d="M-38 220C67 224 69 156 101 154S173 211 258 200 362 122 404 113 484 158 520 108"/>
+            <path d="M-34 63C7 89 29 83 56 54S120 20 162 44 239 80 289 62 370 6 435 21 485 39 512 14"/>
+            <path d="M-34 49C2 74 26 68 50 42S119 5 161 27 239 63 283 47 368-8 437 7 487 24 510 0"/>
+            <path d="M-34 32C1 55 22 53 44 30S117-11 161 11 235 50 281 31 374-26 437-11 486 3 506-15"/>
           </g>
         </svg>
-        <img id="loaderLogoImg" src="icon-192.png" alt="" width="60" height="60"
-          decoding="sync" fetchpriority="high" class="loader-logo" />
+        <div class="loader-radar">
+          <span class="loader-sweep"></span>
+          <span class="loader-contact"></span>
+        </div>
+        <img id="loaderLogoImg" src="icon-192.png" alt="" width="52" height="52"
+          decoding="async" class="loader-logo" />
       </div>
-
-      <!-- Brand Lockup & Active Stage -->
-      <div class="flex items-center gap-2 mb-1">
-        <span class="loader-brand notranslate" translate="no">
-          <span class="text-[#ff6600] dark:text-[#fb923c]">Aura</span><span class="text-[#0f172a] dark:text-[#f8fafc]">fisky</span>
-        </span>
-        <span class="loader-badge">Live Radar</span>
-      </div>
-      <p id="loaderPhaseText" class="loader-phase">Starting engine</p>
-
-      <!-- Progress Bar & Telemetry Readout -->
-      <div class="w-full max-w-[15.5rem] mt-3.5">
+      <div class="loader-content">
+        <p class="loader-brand notranslate" translate="no"><span>Aura</span>fisky</p>
+        <div class="loader-progress-row">
+          <p id="loaderPhaseText" class="loader-phase">Starting up</p>
+          <span id="loaderPercent" class="loader-percent" aria-hidden="true">12%</span>
+        </div>
         <div class="loader-bar-track" role="progressbar" aria-label="Loading progress"
           aria-valuemin="0" aria-valuemax="100" aria-valuenow="12">
           <div id="loaderBarFill" class="loader-bar-fill" style="width: 12%"></div>
         </div>
-        <div class="flex items-center justify-between gap-3 mt-2 px-0.5">
-          <p id="loaderStatusText" class="loader-status truncate">Preparing your weather map…</p>
-          <span id="loaderPercent" class="loader-percent">12%</span>
-        </div>
+        <p id="loaderStatusText" class="loader-status" role="status">Preparing your weather map…</p>
       </div>
     </div>
   </div>

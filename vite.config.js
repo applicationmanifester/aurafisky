@@ -294,7 +294,7 @@ export default defineConfig(({ mode }) => {
               cacheName: "map-tiles",
               expiration: {
                 maxEntries: 600,
-                maxAgeSeconds: 60 * 60 * 24 * 30 // 30d
+                maxAgeSeconds: 60 * 60 * 24 // 1d, refresh viewed tiles daily
               },
               cacheableResponse: { statuses: [0, 200] },
               plugins: [
@@ -316,7 +316,7 @@ export default defineConfig(({ mode }) => {
               cacheName: "basemap-tiles",
               expiration: {
                 maxEntries: 400,
-                maxAgeSeconds: 60 * 60 * 24 * 30 // 30d
+                maxAgeSeconds: 60 * 60 * 24 // 1d, refresh viewed tiles daily
               },
               cacheableResponse: { statuses: [0, 200] },
             },
@@ -332,7 +332,7 @@ export default defineConfig(({ mode }) => {
               cacheName: "topo-tiles",
               expiration: {
                 maxEntries: 300,
-                maxAgeSeconds: 60 * 60 * 24 * 30 // 30d
+                maxAgeSeconds: 60 * 60 * 24 // 1d, refresh viewed tiles daily
               },
               cacheableResponse: { statuses: [0, 200] },
               plugins: [
@@ -346,8 +346,8 @@ export default defineConfig(({ mode }) => {
               ],
             },
           },
-          // Satellite & topography basemaps (server.arcgisonline.com) — imagery
-          // changes rarely, so CacheFirst keeps satellite/topo modes instant.
+          // Satellite & topography basemaps (server.arcgisonline.com) — keep
+          // viewed areas available offline and refresh them at least daily.
           {
             urlPattern: ({ url }) => url.hostname === "server.arcgisonline.com",
             handler: "CacheFirst",
@@ -355,7 +355,7 @@ export default defineConfig(({ mode }) => {
               cacheName: "satellite-tiles",
               expiration: {
                 maxEntries: 500,
-                maxAgeSeconds: 60 * 60 * 24 * 30 // 30d
+                maxAgeSeconds: 60 * 60 * 24 // 1d, refresh viewed tiles daily
               },
               cacheableResponse: { statuses: [0, 200] },
             },

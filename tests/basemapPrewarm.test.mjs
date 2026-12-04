@@ -163,6 +163,21 @@ describe("tileRangeToUrls", () => {
   test("a zero budget fetches nothing", () => {
     expect(tileRangeToUrls({ range, z: 5, urlFn, maxTiles: 0 })).toEqual([]);
   });
+
+  test("wraps X at the antimeridian and skips Y outside the tile world", () => {
+    const urls = tileRangeToUrls({
+      range: { minX: -2, maxX: -1, minY: -1, maxY: 1 },
+      z: 2,
+      urlFn,
+      maxTiles: 20,
+    });
+
+    expect(urls).toHaveLength(4);
+    expect(urls).toContain("https://tiles.example/2/2/0.png");
+    expect(urls).toContain("https://tiles.example/2/3/1.png");
+    expect(urls.every((url) => !/\/2\/-\d+\//.test(url))).toBe(true);
+    expect(urls.every((url) => !/\/2\/\d+\/-\d+\.png$/.test(url))).toBe(true);
+  });
 });
 
 describe("prewarm budgets", () => {

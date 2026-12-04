@@ -154,10 +154,18 @@ export function tileRangeToUrls({
   const focusX = focus && Number.isFinite(focus.x) ? focus.x : (minX + maxX) / 2;
   const focusY = focus && Number.isFinite(focus.y) ? focus.y : (minY + maxY) / 2;
 
+  const worldTileCount = 2 ** Math.max(0, Math.floor(Number(z) || 0));
   const coords = [];
   for (let x = minX; x <= maxX; x++) {
     for (let y = minY; y <= maxY; y++) {
-      coords.push([x, y]);
+      // The viewport can cross the Web Mercator world edge at low zoom. Map
+      // tile servers expect XYZ coordinates inside [0, 2^z); wrap X across
+      // the antimeridian and discard Y outside the Mercator world. Passing
+      // negative tile coordinates through produced 404s (OpenFreeMap) and
+      // 403s (OpenTopoMap) during prewarm requests.
+      if (y < 0 || y >= worldTileCount) continue;
+      const wrappedX = ((x % worldTileCount) + worldTileCount) % worldTileCount;
+      coords.push([x, y, wrappedX]);
     }
   }
   coords.sort((a, b) => {
@@ -167,8 +175,12 @@ export function tileRangeToUrls({
   });
 
   const urls = [];
-  for (const [x, y] of coords) {
+  const seen = new Set();
+  for (const [, y, x] of coords) {
     if (urls.length >= limit) break;
+    const tileKey = `${x}/${y}`;
+    if (seen.has(tileKey)) continue;
+    seen.add(tileKey);
     let url;
     try {
       url = urlFn([z, x, y], pixelRatio, projection);

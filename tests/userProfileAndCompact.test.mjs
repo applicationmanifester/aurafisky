@@ -17,8 +17,9 @@ describe("User Profile Avatar & Compact Mode Removal", () => {
       expect(normalizedHtml).toContain('<span id="profileAvatarFallback" class="hidden text-xs font-bold text-white tracking-wider select-none"></span>');
       // profileAvatarImg must be hidden initially
       expect(normalizedHtml).toContain('<img id="profileAvatarImg" class="w-full h-full object-cover hidden"');
-      // Search pill terminates cleanly with pr-1.5 so white bar does not extend past profile icon
-      expect(normalizedHtml).toContain('id="googleMapsSearchPill" class="flex-1 min-w-0 pointer-events-auto rounded-full relative h-12 shadow-lg bg-white/95 dark:bg-[#282a2d] border border-slate-200/80 dark:border-slate-700/60 flex items-center pl-3 pr-1.5 gap-1.5');
+      // Search pill keeps its profile button inside the rounded, responsive search shell.
+      expect(normalizedHtml).toMatch(/id="googleMapsSearchPill" class="[^"]*rounded-full[^"]*"/);
+      expect(normalizedHtml).toContain('class="search-profile-btn rounded-full');
     });
 
     it("enforces strict mutual exclusion between generic icon and profile pic in styles.css", () => {

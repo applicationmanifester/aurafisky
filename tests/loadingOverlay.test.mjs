@@ -2,13 +2,12 @@ import { describe, it, expect } from "vitest";
 import fs from "fs";
 
 describe("Loading Overlay & Progress Contract", () => {
-  it("index.html wires all required radar dial, progress, and accessible attributes", () => {
+  it("index.html renders one progress bar and a dedicated status live region", () => {
     const html = fs.readFileSync("index.html", "utf-8");
     const requiredIds = [
       'id="loadingOverlay"',
       'id="loaderLogoImg"',
       'src="icon-192.png"',
-      'id="loaderProgressRing"',
       'id="loaderBarFill"',
       'id="loaderPercent"',
       'id="loaderStatusText"',
@@ -17,7 +16,9 @@ describe("Loading Overlay & Progress Contract", () => {
     for (const marker of requiredIds) {
       expect(html).toContain(marker);
     }
-    expect(html).toContain('role="progressbar"');
+    const loader = html.slice(html.indexOf('id="loadingOverlay"'), html.indexOf("<!-- Main app module"));
+    expect(loader.match(/role="progressbar"/g)).toHaveLength(1);
+    expect(loader).toMatch(/id="loaderStatusText"[^>]*role="status"/);
     expect(html).toContain('aria-valuenow="12"');
   });
 
@@ -36,9 +37,9 @@ describe("Loading Overlay & Progress Contract", () => {
     expect(css).toContain("#loadingOverlay.is-hidden");
     expect(css).toContain(".dark #loadingOverlay");
     expect(css).toContain("prefers-reduced-motion: reduce");
-    expect(css).toContain(".loader-orbit-halo");
+    expect(css).toContain(".loader-radar");
     expect(css).toContain(".loader-logo");
-    expect(css).toContain("transform-box: fill-box");
+    expect(css).toContain(".loader-sweep { animation: none; }");
   });
 });
 

@@ -43,9 +43,9 @@ describe('Dedicated Full-Screen / Wide Mode Feature', () => {
 
   it('defines desktop wide mode rules in styles.css with 2-column layout and 7-day panoramic grid', () => {
     expect(css).toContain('#weatherPanel.wide-mode');
-    expect(css).toContain('width: 780px !important;');
+    expect(css).toContain('width: min(1040px, calc(100vw - 32px)) !important;');
     expect(css).toContain('#weatherPanel.wide-mode #weatherTabOverview');
-    expect(css).toContain('grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr);');
+    expect(css).toContain('grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));');
     expect(css).toContain('#weatherPanel.wide-mode #metricsGrid');
     expect(css).toContain('#weatherPanel.wide-mode #dailyForecast .daily-forecast-horizontal');
     expect(css).toContain('grid-template-columns: repeat(7, minmax(0, 1fr)) !important;');

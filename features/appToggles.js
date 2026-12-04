@@ -132,39 +132,14 @@ async function initTempOverlayLayers() {
     }
   }
 
-function tempToColor(val, isFraction = false) {
-    let frac;
-    if (isFraction || (typeof val === "number" && val >= 0 && val <= 1 && arguments.length > 1 && isFraction)) {
-      frac = Math.max(0, Math.min(1, val));
-    } else if (typeof val === "number") {
-      // Map Celsius temperature (-5°C to 42°C) onto 0..1 scale
-      frac = Math.max(0, Math.min(1, (val - (-5)) / (42 - (-5))));
-    } else {
-      frac = 0.5;
-    }
-
-    // Meteorological temperature scale: Blue -> Cyan -> Green -> Yellow -> Orange -> Red
-    const stops = [
-      { f: 0.0, r: 29, g: 78, b: 216 },   // Cold (< 0°C)
-      { f: 0.2, r: 2, g: 132, b: 199 },   // Chilly (0-10°C)
-      { f: 0.4, r: 22, g: 163, b: 74 },   // Mild / Green (10-22°C)
-      { f: 0.6, r: 234, g: 179, b: 8 },   // Warm / Yellow (22-28°C)
-      { f: 0.8, r: 234, g: 88, b: 12 },   // Hot / Orange (28-35°C)
-      { f: 1.0, r: 220, g: 38, b: 38 },   // Extreme / Red (> 35°C)
-    ];
-
-    for (let i = 0; i < stops.length - 1; i++) {
-      const s1 = stops[i];
-      const s2 = stops[i + 1];
-      if (frac >= s1.f && frac <= s2.f) {
-        const t = (frac - s1.f) / (s2.f - s1.f);
-        const r = Math.round(s1.r + t * (s2.r - s1.r));
-        const g = Math.round(s1.g + t * (s2.g - s1.g));
-        const b = Math.round(s1.b + t * (s2.b - s1.b));
-        return `rgb(${r},${g},${b})`;
-      }
-    }
-    return "rgb(220,38,38)";
+function tempToColor(val) {
+    if (!Number.isFinite(val)) return "rgb(234, 179, 8)";
+    // Keep map dots on the same explicit bands shown in the temperature key.
+    if (val < 10) return "rgb(29, 78, 216)";
+    if (val < 22) return "rgb(22, 163, 74)";
+    if (val < 28) return "rgb(234, 179, 8)";
+    if (val < 35) return "rgb(234, 88, 12)";
+    return "rgb(220, 38, 38)";
   }
 
 function clearTempOverlay() {

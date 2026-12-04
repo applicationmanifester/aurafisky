@@ -666,6 +666,7 @@ export function toggleRouteDropdown(forceState) {
   } else {
     dropdown.classList.add("hidden");
   }
+  appRef?.syncMobileBottomNavState?.();
 }
 
 export function updateRouteDropdownUI() {
@@ -981,6 +982,7 @@ export function closeRouteStudio() {
   if (btn) {
     btn.classList.remove("bg-indigo-600", "text-white", "ring-2", "ring-indigo-400/50");
     btn.title = "Route Weather";
+    btn.setAttribute("aria-label", "Route Weather");
   }
 
   hideHUD();
@@ -1004,6 +1006,7 @@ export function openRouteStudio() {
   if (btn) {
     btn.classList.add("bg-indigo-600", "text-white", "ring-2", "ring-indigo-400/50");
     btn.title = "Exit Route Weather";
+    btn.setAttribute("aria-label", "Exit Route Weather");
   }
 
   if (targetEl) targetEl.style.cursor = "crosshair";
@@ -1289,7 +1292,7 @@ async function resolvePointName(pt) {
   try {
     const lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${pt.lat}&lon=${pt.lng}&zoom=14&addressdetails=1&namedetails=1&accept-language=en,${lang};q=0.8`;
-    const res = await fetch(url, { headers: { "User-Agent": "Aurafisky/20.3.0", Accept: "application/json" } });
+    const res = await fetch(url, { headers: { "User-Agent": "Aurafisky/20.7.0", Accept: "application/json" } });
     if (!res.ok) return;
     const data = await res.json();
     const city =
@@ -1376,7 +1379,7 @@ async function searchPlacesForRoute(query) {
   try {
     const lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
     const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5&addressdetails=1&namedetails=1&accept-language=en,${lang};q=0.8`;
-    const res = await fetch(url, { headers: { "User-Agent": "Aurafisky/20.3.0", Accept: "application/json" } });
+    const res = await fetch(url, { headers: { "User-Agent": "Aurafisky/20.7.0", Accept: "application/json" } });
     if (res.ok) {
       const list = await res.json();
       return list.map((item) => {
@@ -2007,8 +2010,8 @@ function buildHUD() {
     <!-- Route Weather Branding & Status -->
     <div class="flex items-center gap-1.5 flex-shrink-0 cursor-pointer min-w-0" id="routeHudSummaryPill" title="View stops & trip itinerary">
       <div class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-extrabold text-[11px] select-none flex-shrink-0">
-        <span>🚗</span>
-        <span class="tracking-tight hidden xs:inline font-bold">Route Weather</span>
+        <span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4"></span>
+        <span class="tracking-tight hidden xs:inline font-bold">Route Studio</span>
       </div>
       <div class="relative flex h-2 w-2 flex-shrink-0">
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
@@ -2026,16 +2029,16 @@ function buildHUD() {
     <!-- Mode Selector -->
     <div class="flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/90 p-0.5 rounded-xl flex-shrink-0" id="routeHudModeGroup">
       <button type="button" data-mode="driving" class="route-mode-btn px-2 py-1 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-indigo-600 shadow-xs text-indigo-600 dark:text-white flex items-center gap-1 cursor-pointer" title="Drive (Roads)">
-        <span>🚗</span><span class="hidden md:inline text-[11px]">Drive</span>
+        <span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4"></span><span class="hidden md:inline text-[11px]">Drive</span>
       </button>
       <button type="button" data-mode="cycling" class="route-mode-btn px-2 py-1 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer" title="Bike (Cycling)">
-        <span>🚲</span><span class="hidden md:inline text-[11px]">Bike</span>
+        <span data-ui-icon="route-bike" data-ui-icon-class="w-4 h-4"></span><span class="hidden md:inline text-[11px]">Bike</span>
       </button>
       <button type="button" data-mode="walking" class="route-mode-btn px-2 py-1 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer" title="Walk">
-        <span>🚶</span><span class="hidden md:inline text-[11px]">Walk</span>
+        <span data-ui-icon="route-walk" data-ui-icon-class="w-4 h-4"></span><span class="hidden md:inline text-[11px]">Walk</span>
       </button>
       <button type="button" data-mode="direct" class="route-mode-btn px-2 py-1 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer" title="Flight">
-        <span>✈️</span><span class="hidden md:inline text-[11px]">Flight</span>
+        <span data-ui-icon="route-flight" data-ui-icon-class="w-4 h-4"></span><span class="hidden md:inline text-[11px]">Flight</span>
       </button>
     </div>
 
@@ -2073,6 +2076,7 @@ function buildHUD() {
   `;
 
   document.body.appendChild(hudEl);
+  window.IconSystem?.applyUIIcons(hudEl);
 
   hudEl.querySelectorAll(".route-mode-btn").forEach((b) => {
     b.addEventListener("click", () => {
@@ -2144,11 +2148,9 @@ function setTransportMode(mode) {
 
   const modeIconEl = document.getElementById("routePanelModeIcon");
   if (modeIconEl) {
-    let icon = "🚗";
-    if (mode === "cycling") icon = "🚲";
-    else if (mode === "walking") icon = "🚶";
-    else if (mode === "direct") icon = "✈️";
-    modeIconEl.textContent = icon;
+    const icons = { driving: "route-drive", cycling: "route-bike", walking: "route-walk", direct: "route-flight" };
+    modeIconEl.dataset.uiIcon = icons[mode] || icons.driving;
+    window.IconSystem?.applyUIIcons(modeIconEl.parentElement);
   }
 
   updateRouteGeometry();
@@ -2172,13 +2174,18 @@ function updateHUD() {
   const liveStatsEl = document.getElementById("routePanelLiveStats");
   if (liveStatsEl) {
     if (pts.length >= 2) {
-      const distStr = activeRouteData ? formatRouteDistance(activeRouteData.distanceM, units) : "--";
-      const durStr = activeRouteData ? formatRouteDuration(activeRouteData.durationS) : "--";
-      let modeIcon = "🚗";
-      if (transportMode === "cycling") modeIcon = "🚲";
-      else if (transportMode === "walking") modeIcon = "🚶";
-      else if (transportMode === "direct") modeIcon = "✈️";
-      liveStatsEl.innerHTML = `<span class="text-slate-500 dark:text-slate-400 font-medium">${pts.length} stops ·</span> ${modeIcon} ${durStr} · ${distStr}`;
+      const hasRouteMetrics = activeRouteData?.distanceM > 0 && activeRouteData?.durationS > 0;
+      const distStr = hasRouteMetrics ? formatRouteDistance(activeRouteData.distanceM, units) : "--";
+      const durStr = hasRouteMetrics ? formatRouteDuration(activeRouteData.durationS) : "--";
+      if (hasRouteMetrics) {
+        let modeIcon = "🚗";
+        if (transportMode === "cycling") modeIcon = "🚲";
+        else if (transportMode === "walking") modeIcon = "🚶";
+        else if (transportMode === "direct") modeIcon = "✈️";
+        liveStatsEl.innerHTML = `<span class="text-slate-500 dark:text-slate-400 font-medium">${pts.length} stops ·</span> ${modeIcon} ${durStr} · ${distStr}`;
+      } else {
+        liveStatsEl.textContent = `${pts.length} stops · Calculating route…`;
+      }
     } else if (pts.length === 1) {
       liveStatsEl.textContent = "1 stop placed";
     } else {
@@ -2191,8 +2198,6 @@ function updateHUD() {
     const action = document.getElementById(id);
     if (action) action.disabled = !routeReady;
   });
-  const actionHint = document.getElementById("routePanelActionHint");
-  if (actionHint) actionHint.classList.toggle("hidden", routeReady);
   const swapEndpointsBtn = document.getElementById("routeSwapEndpointsBtn");
   if (swapEndpointsBtn) swapEndpointsBtn.disabled = !routeReady;
 
@@ -2267,15 +2272,19 @@ function buildPanel() {
     <!-- Header -->
     <div id="routePanelHeader" class="flex items-center justify-between px-3.5 py-2 sm:py-3 border-b border-slate-200/60 dark:border-slate-700/60 bg-white/50 dark:bg-slate-800/50 flex-shrink-0 sm:cursor-grab active:sm:cursor-grabbing select-none gap-2">
       <div class="flex items-center gap-2 min-w-0 flex-1">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center font-bold text-sm shadow-md shadow-indigo-500/20 flex-shrink-0" id="routePanelModeIcon">🚗</div>
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm flex-shrink-0" id="routePanelModeIcon" data-ui-icon="route-drive" data-ui-icon-class="w-5 h-5"></div>
         <div class="min-w-0 flex-1">
-          <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100 truncate" id="routePanelTitle">Route Weather</h3>
-          <div id="routePanelSubtitle" class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Trip Weather & Hazards</div>
+          <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100 truncate" id="routePanelTitle">Route Studio</h3>
+      <div id="routePanelSubtitle" class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Plan a trip · Weather & hazards</div>
         </div>
       </div>
       <div class="flex items-center gap-1 flex-shrink-0">
+        <button type="button" id="routePanelExpandBtn" class="min-h-9 min-w-9 p-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 transition-colors" title="Expand Route Studio" aria-label="Expand Route Studio" aria-pressed="false">
+          <svg class="route-expand-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" /></svg>
+          <svg class="route-collapse-icon hidden w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5" /></svg>
+        </button>
         <button type="button" id="routePanelViewMapBtn" class="min-h-11 min-w-11 px-2 py-1 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/50 dark:border-indigo-800/40 transition-colors sm:hidden flex items-center gap-1 cursor-pointer" title="View route on map">
-          <span>🗺️</span><span class="hidden xs:inline">Map</span>
+          <span data-ui-icon="layers" data-ui-icon-class="w-4 h-4"></span><span class="hidden xs:inline">Map</span>
         </button>
         <button type="button" id="routePanelUndoBtn" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700/50 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 transition-colors" title="Undo last stop (Ctrl+Z)" aria-label="Undo">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2m-15-7l4-4m-4 4l4 4"/></svg>
@@ -2296,35 +2305,35 @@ function buildPanel() {
       <!-- Mode buttons -->
       <div class="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-xl w-full sm:w-auto overflow-x-auto" id="routePanelModeGroup">
         <button type="button" data-mode="driving" class="route-mode-btn min-h-11 flex-1 sm:flex-none justify-center px-1.5 sm:px-2.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-indigo-600 shadow-xs text-indigo-600 dark:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Drive (Road network)">
-          <span>🚗</span><span class="text-xs">Drive</span>
+          <span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4"></span><span class="text-xs">Drive</span>
         </button>
         <button type="button" data-mode="cycling" class="route-mode-btn min-h-11 flex-1 sm:flex-none justify-center px-1.5 sm:px-2.5 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Bike (Cycling pace ~18 km/h)">
-          <span>🚲</span><span class="text-xs">Bike</span>
+          <span data-ui-icon="route-bike" data-ui-icon-class="w-4 h-4"></span><span class="text-xs">Bike</span>
         </button>
         <button type="button" data-mode="walking" class="route-mode-btn min-h-11 flex-1 sm:flex-none justify-center px-1.5 sm:px-2.5 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Walk (Hiking pace ~4.8 km/h)">
-          <span>🚶</span><span class="text-xs">Walk</span>
+          <span data-ui-icon="route-walk" data-ui-icon-class="w-4 h-4"></span><span class="text-xs">Walk</span>
         </button>
         <button type="button" data-mode="direct" class="route-mode-btn min-h-11 flex-1 sm:flex-none justify-center px-1.5 sm:px-2.5 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Flight (Great circle arc)">
-          <span>✈️</span><span class="text-xs">Flight</span>
+          <span data-ui-icon="route-flight" data-ui-icon-class="w-4 h-4"></span><span class="text-xs">Flight</span>
         </button>
       </div>
 
       <!-- Live Trip Stats (Duration & Distance) -->
       <div id="routePanelLiveStats" class="text-left sm:text-right text-xs font-black text-indigo-600 dark:text-indigo-400 min-w-0">
-        --
+        Click map to start
       </div>
     </div>
 
     <!-- Tab Strip -->
     <div class="flex items-center border-b border-slate-200/60 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-900/60 px-3 py-1.5 gap-1.5 flex-shrink-0" id="routePanelTabStrip">
       <button type="button" data-route-tab="weather" class="route-tab-pill min-h-11 flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-700/60 cursor-pointer">
-        🌤️ Weather
+        <span data-ui-icon="route-weather" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>Weather
       </button>
       <button type="button" data-route-tab="stops" class="route-tab-pill min-h-11 flex-1 py-1.5 px-2 rounded-xl text-xs font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer">
-        🗺️ Stops (<span id="routePanelStopsCount">0</span>)
+        <span data-ui-icon="route-stops" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>Stops (<span id="routePanelStopsCount">0</span>)
       </button>
       <button type="button" data-route-tab="analytics" class="route-tab-pill min-h-11 flex-1 py-1.5 px-2 rounded-xl text-xs font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer">
-        📊 Analytics
+        <span data-ui-icon="route-analytics" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>Analytics
       </button>
     </div>
 
@@ -2336,25 +2345,25 @@ function buildPanel() {
     <!-- Pro Actions Footer -->
     <div id="routePanelFooter" class="px-3.5 py-3 border-t border-slate-200/60 dark:border-slate-700/60 bg-white/60 dark:bg-slate-800/60 flex flex-wrap gap-2 flex-shrink-0 justify-between">
       <button type="button" id="routeNavBtn" disabled class="min-h-11 flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-md shadow-indigo-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
-        <span>🚗 Start Navigation</span>
+        <span data-ui-icon="route-navigation" data-ui-icon-class="w-4 h-4"></span><span>Start Navigation</span>
       </button>
 
       <div class="flex items-center gap-1.5">
         <button type="button" id="routeExportGpxBtn" disabled class="min-h-11 min-w-11 p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none" title="Export GPX file for Garmin/Strava/GPS">
-          📥 GPX
+          <span data-ui-icon="route-download" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>GPX
         </button>
         <button type="button" id="routeShareBtn" disabled class="min-h-11 min-w-11 p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none" title="Copy route itinerary & GeoJSON">
-          📋 Share
+          <span data-ui-icon="route-share" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>Share
         </button>
         <button type="button" id="routeSaveBtn" disabled class="min-h-11 min-w-11 p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none" title="Save trip to favorite routes">
-          💾 Save
+          <span data-ui-icon="route-save" data-ui-icon-class="w-4 h-4 inline-block align-middle mr-1"></span>Save
         </button>
       </div>
-      <div id="routePanelActionHint" class="w-full text-center text-sm text-slate-500 dark:text-slate-400 ${pts.length >= 2 ? "hidden" : ""}">Add a starting point and destination to enable trip actions.</div>
     </div>
   `;
 
   document.body.appendChild(panelEl);
+  window.IconSystem?.applyUIIcons(panelEl);
 
   // Bind transport modes inside the merged panel
   panelEl.querySelectorAll(".route-mode-btn").forEach((b) => {
@@ -2399,6 +2408,7 @@ function buildPanel() {
     }
   });
   panelEl.querySelector("#routePanelCloseBtn")?.addEventListener("click", closeRouteStudio);
+  panelEl.querySelector("#routePanelExpandBtn")?.addEventListener("click", toggleRoutePanelExpanded);
   panelEl.querySelector("#routeSearchBackBtn")?.addEventListener("click", () => {
     panelEl?.classList.remove("route-search-focused");
     panelEl?.querySelector(".route-location-search:focus, #routeSearchAddInput:focus")?.blur();
@@ -2460,6 +2470,24 @@ export function snapRouteSheet(state = "half") {
     panelEl.style.setProperty("max-height", "var(--app-height, 100dvh)", "important");
     panelEl.style.setProperty("border-radius", "0px", "important");
   }
+}
+
+function toggleRoutePanelExpanded() {
+  if (!panelEl) return;
+  const button = panelEl.querySelector("#routePanelExpandBtn");
+  let expanded;
+  if (isMobileLayout()) {
+    expanded = routeSheetState !== "full";
+    snapRouteSheet(expanded ? "full" : "half");
+  } else {
+    expanded = panelEl.classList.toggle("route-panel-expanded");
+  }
+  button?.setAttribute("aria-pressed", String(expanded));
+  button?.setAttribute("aria-label", expanded ? "Restore Route Studio size" : "Expand Route Studio");
+  button?.setAttribute("title", expanded ? "Restore window size" : "Expand Route Studio");
+  button?.querySelector(".route-expand-icon")?.classList.toggle("hidden", expanded);
+  button?.querySelector(".route-collapse-icon")?.classList.toggle("hidden", !expanded);
+  requestAnimationFrame(() => appRef?.map?.updateSize?.());
 }
 
 function initRoutePanelInteractions() {
@@ -3106,6 +3134,7 @@ function showRoutePanelLoading() {
 
   const liveStatsEl = document.getElementById("routePanelLiveStats") || panelEl?.querySelector("#routePanelLiveStats");
   if (liveStatsEl) liveStatsEl.textContent = "Loading data…";
+  bodyEl.scrollTop = 0;
 
   bodyEl.innerHTML = `
     <div class="py-10 px-4 text-center space-y-4">
@@ -3250,23 +3279,37 @@ function renderRoutePanelContent(stops, units) {
 
   // Update header mode indicator
   let modeName = "Driving";
-  let modeEmoji = "🚗";
+  let modeIcon = "route-drive";
   if (transportMode === "cycling") {
     modeName = "Cycling";
-    modeEmoji = "🚲";
+    modeIcon = "route-bike";
   } else if (transportMode === "walking") {
     modeName = "Walking";
-    modeEmoji = "🚶";
+    modeIcon = "route-walk";
   } else if (transportMode === "direct") {
     modeName = "Flight";
-    modeEmoji = "✈️";
+    modeIcon = "route-flight";
   }
 
   const modeIconEl = panelEl?.querySelector("#routePanelModeIcon");
-  if (modeIconEl) modeIconEl.textContent = modeEmoji;
+  if (modeIconEl) {
+    modeIconEl.dataset.uiIcon = modeIcon;
+    window.IconSystem?.applyUIIcons(modeIconEl.parentElement);
+  }
 
   const subtitleEl = panelEl?.querySelector("#routePanelSubtitle");
-  if (subtitleEl) subtitleEl.textContent = `${modeName} Route Weather & Hazard Intelligence`;
+  if (subtitleEl) subtitleEl.textContent = `${modeName} trip · Weather & hazards`;
+
+  // Replace the loading label as soon as the forecast render completes. Route
+  // geometry can fail independently, so keep the stop/forecast state useful.
+  const liveStatsEl = panelEl?.querySelector("#routePanelLiveStats");
+  if (liveStatsEl) {
+    const routeHasMetrics = totalDistanceM > 0 && totalDurationS > 0;
+    liveStatsEl.textContent = routeHasMetrics
+      ? `${stops.length} stops · ${formatRouteDuration(totalDurationS)} · ${formatRouteDistance(totalDistanceM, units)}`
+      : `${stops.length} stops · Forecast ready`;
+    liveStatsEl.setAttribute("aria-live", "polite");
+  }
 
   // Update stop count in panel tab strip
   const panelStopsCountEl = document.getElementById("routePanelStopsCount");
@@ -3482,8 +3525,8 @@ function renderRoutePanelContent(stops, units) {
         .join("");
 
       return `
-        <div class="rounded-2xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 p-3.5 space-y-2 hover:border-indigo-400/50 transition-all cursor-pointer shadow-xs" data-zoom-stop="${i}">
-          <div class="flex items-center justify-between">
+        <div class="route-arrival-card rounded-2xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 p-3.5 space-y-2 hover:border-indigo-400/50 transition-all cursor-pointer shadow-xs" data-zoom-stop="${i}">
+          <div class="route-arrival-card-top flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="px-2 py-0.5 rounded-lg border text-[10px] font-black uppercase tracking-wider ${roleBadgeBg}">${roleLabel}</span>
               <span class="font-extrabold text-slate-900 dark:text-slate-100 text-xs">${etaStr}</span>
@@ -3493,7 +3536,7 @@ function renderRoutePanelContent(stops, units) {
             </div>
           </div>
 
-          <div class="flex items-start justify-between gap-2 text-xs">
+          <div class="route-arrival-card-place flex items-start justify-between gap-2 text-xs">
             <div class="text-slate-700 dark:text-slate-200 text-xs font-bold break-words flex-1 min-w-0 leading-snug">
               ${escapeXml(stop.name || info.description)}
             </div>
@@ -3502,7 +3545,7 @@ function renderRoutePanelContent(stops, units) {
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-700/50 text-[10px] text-slate-500 dark:text-slate-400">
+          <div class="route-arrival-card-details flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-700/50 text-[10px] text-slate-500 dark:text-slate-400">
             <span class="flex items-center gap-1">💨 ${formatSpeed(stop.weather.windSpeed, units)}</span>
             <span class="flex items-center gap-1">🌧️ ${stop.weather.precipitationProb}% (${formatPrecip(stop.weather.precipitation, units)})</span>
           </div>
@@ -3652,7 +3695,7 @@ function renderRoutePanelContent(stops, units) {
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Severe</span>
           </div>
         </div>
-        <div class="space-y-2">
+        <div class="route-arrival-list space-y-2">
           ${weatherTimelineHtml}
         </div>
       </div>
@@ -3667,7 +3710,7 @@ function renderRoutePanelContent(stops, units) {
           <div class="text-sm font-black text-slate-900 dark:text-white mt-0.5">${formatRouteDistance(totalDistanceM, units)}</div>
         </div>
         <div class="bg-slate-100/70 dark:bg-slate-800/70 p-2.5 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
-          <div class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">${modeEmoji} ${modeName} Time</div>
+          <div class="text-[10px] text-slate-400 uppercase font-bold tracking-wider"><span data-ui-icon="${modeIcon}" data-ui-icon-class="w-3.5 h-3.5 inline-block align-middle mr-1"></span>${modeName} Time</div>
           <div class="text-sm font-black text-slate-900 dark:text-white mt-0.5">${formatRouteDuration(totalDurationS)}</div>
         </div>
         <div class="bg-slate-100/70 dark:bg-slate-800/70 p-2.5 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
@@ -3685,19 +3728,19 @@ function renderRoutePanelContent(stops, units) {
         <div class="text-[11px] font-bold text-slate-800 dark:text-slate-200">Multimodal Pacing & Energy</div>
         <div class="space-y-1.5 text-xs">
           <div class="flex items-center justify-between p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-700/40">
-            <span class="flex items-center gap-1.5 font-medium"><span>🚗</span><span>Driving</span></span>
+            <span class="flex items-center gap-1.5 font-medium"><span data-ui-icon="route-drive" data-ui-icon-class="w-4 h-4"></span><span>Driving</span></span>
             <span class="font-bold">${formatRouteDuration(driveSec)}</span>
           </div>
           <div class="flex items-center justify-between p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-700/40">
-            <span class="flex items-center gap-1.5 font-medium"><span>🚲</span><span>Cycling (~18 km/h)</span></span>
+            <span class="flex items-center gap-1.5 font-medium"><span data-ui-icon="route-bike" data-ui-icon-class="w-4 h-4"></span><span>Cycling (~18 km/h)</span></span>
             <span class="font-bold">${formatRouteDuration(bikeSec)} <span class="text-[10px] text-slate-400 font-normal">(~${Math.round((totalDistanceM / 1000) * 28)} kcal)</span></span>
           </div>
           <div class="flex items-center justify-between p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-700/40">
-            <span class="flex items-center gap-1.5 font-medium"><span>🚶</span><span>Walking (~4.8 km/h)</span></span>
+            <span class="flex items-center gap-1.5 font-medium"><span data-ui-icon="route-walk" data-ui-icon-class="w-4 h-4"></span><span>Walking (~4.8 km/h)</span></span>
             <span class="font-bold">${formatRouteDuration(walkSec)} <span class="text-[10px] text-slate-400 font-normal">(~${Math.round((totalDistanceM / 1000) * 1300).toLocaleString()} steps)</span></span>
           </div>
           <div class="flex items-center justify-between p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-700/40">
-            <span class="flex items-center gap-1.5 font-medium"><span>✈️</span><span>Direct Geodesic</span></span>
+            <span class="flex items-center gap-1.5 font-medium"><span data-ui-icon="route-flight" data-ui-icon-class="w-4 h-4"></span><span>Direct Geodesic</span></span>
             <span class="font-bold">${formatRouteDuration(flightSec)}</span>
           </div>
         </div>
@@ -3717,6 +3760,8 @@ function renderRoutePanelContent(stops, units) {
       </div>
     </div>
   `;
+
+  window.IconSystem?.applyUIIcons(bodyEl);
 
   // Bind Autocomplete search in Stops tab
   bindRouteSearchAddEvents(bodyEl);

@@ -73,7 +73,7 @@ import {
   isCoordinateOnLand,
   isOceanName,
 } from "./modules/geo.js";
-import { reverseUrls, labelFromReverse, reverseGeocode, getGeocodeCache } from "./modules/reverseGeocode.js";
+import { reverseUrls, labelFromReverse, reverseGeocode, getGeocodeCache, verifiedNameOrCoordinates } from "./modules/reverseGeocode.js";
 import { applyViewportHeight, watchViewport } from "./modules/viewport.js";
 import { t, DICT, detectLocale, setLocale, loadLocale, translateText, translateDOM, refreshExternalTranslation, translateAsync } from "./modules/i18n.js";
 import { isMobileLayout } from "./features/breakpoints.js";
@@ -118,6 +118,10 @@ import { clearOpenMeteoRateLimit } from './modules/openmeteo-guard.js';
 import './weather.js';
 import './modules/dom-utils.js';
 import './modules/toast.js';
+
+// Cached address labels are only safe to reuse for nearly the same point.
+// Forecast cache buckets are much broader than place-name boundaries.
+const CACHED_ADDRESS_REUSE_MAX_DISTANCE_M = 100;
 import './src/icons.js';
 import { initFeatures, initHeavyFeatures } from './features/registry.js';
 import * as ensembleModule from './features/ensemble.js';
@@ -450,6 +454,7 @@ class AurafiskyApp {
       mobileNavRouteBtn: document.getElementById("mobileNavRouteBtn"),
       mobileNavSavedBtn: document.getElementById("mobileNavSavedBtn"),
       mobileNavLayersBtn: document.getElementById("mobileNavLayersBtn"),
+      mobileNavSettingsBtn: document.getElementById("mobileNavSettingsBtn"),
       errorBanner: document.getElementById("errorBanner"),
       errorMessage: document.getElementById("errorMessage"),
       errorRetryBtn: document.getElementById("errorRetryBtn"),
@@ -807,6 +812,7 @@ class AurafiskyApp {
 
       // Auth & Settings Dialogs
       profileBtn: document.getElementById("profileBtn"),
+      settingsBtn: document.getElementById("settingsBtn"),
       profileIconGeneric: document.getElementById("profileIconGeneric"),
       profileAvatarImg: document.getElementById("profileAvatarImg"),
       profileAvatarFallback: document.getElementById("profileAvatarFallback"),
@@ -814,12 +820,14 @@ class AurafiskyApp {
       accountCloseBtn: document.getElementById("accountCloseBtn"),
       accountLoggedOut: document.getElementById("accountLoggedOut"),
       googleSignInBtn: document.getElementById("googleSignInBtn"),
+      accountTermsCheckbox: document.getElementById("accountTermsCheckbox"),
+      accountTermsLink: document.getElementById("accountTermsLink"),
+      accountTermsRequired: document.getElementById("accountTermsRequired"),
       accountLoggedIn: document.getElementById("accountLoggedIn"),
       accountAvatarImg: document.getElementById("accountAvatarImg"),
       accountName: document.getElementById("accountName"),
       accountEmail: document.getElementById("accountEmail"),
       syncStatusTime: document.getElementById("syncStatusTime"),
-      accountSettingsBtn: document.getElementById("accountSettingsBtn"),
       googleSignOutBtn: document.getElementById("googleSignOutBtn"),
       settingsPanel: document.getElementById("settingsPanel"),
       settingsCloseBtn: document.getElementById("settingsCloseBtn"),
@@ -1419,14 +1427,10 @@ class AurafiskyApp {
       this.MAP_MODES = MAP_MODES;
 
       // Map style preference: 'street' | 'satellite' | 'hybrid' | 'terrain' | ... | 'dark'
-      let savedMapStyle = localStorage.getItem("aurafisky_map_style");
-      if (savedMapStyle === "satellite") savedMapStyle = "hybrid";
-      let urlLayer = this._parseUrlMapParams().get("layer");
-      if (urlLayer === "satellite") urlLayer = "hybrid";
-      const validInitStyles = MAP_MODE_IDS;
-      this.mapStyle = (urlLayer && validInitStyles.includes(urlLayer))
-        ? urlLayer
-        : (validInitStyles.includes(savedMapStyle) ? savedMapStyle : (this.isDark ? "dark" : "street"));
+      // Start every fresh app launch on the default street map. Explicit map
+      // mode changes still apply for the current session, while old saved or
+      // shared-link modes cannot unexpectedly replace the startup map.
+      this.mapStyle = "street";
 
       // Map opacity: 0-1 range
       const savedOpacity = localStorage.getItem("aurafisky_map_opacity");
@@ -2596,6 +2600,10 @@ class AurafiskyApp {
         this.signInWithGoogle(),
       );
     }
+    this.$.accountTermsCheckbox?.addEventListener("change", (e) => {
+      this.setTermsAccepted(e.currentTarget.checked);
+    });
+    this.$.accountTermsLink?.addEventListener("click", () => this.showTermsModal());
     if (this.$.googleSignOutBtn) {
       this.$.googleSignOutBtn.addEventListener("click", () =>
         this.signOutUser(),
@@ -2621,13 +2629,16 @@ class AurafiskyApp {
         this._haptic('selection');
       });
     }
-    if (this.$.accountSettingsBtn) {
-      this.$.accountSettingsBtn.addEventListener("click", () => {
-        this.toggleAccountDialog(false);
+    if (this.$.settingsBtn) {
+      this.$.settingsBtn.addEventListener("click", () => {
         this.toggleSettingsPanel(true);
         this._haptic('selection');
       });
     }
+    this.$.mobileNavSettingsBtn?.addEventListener("click", () => {
+      this.toggleSettingsPanel(true);
+      this._haptic('selection');
+    });
     if (this.$.settingsCloseBtn) {
       this.$.settingsCloseBtn.addEventListener("click", () => {
         this.toggleSettingsPanel(false);
@@ -2733,11 +2744,9 @@ class AurafiskyApp {
 
     const styleCards = document.querySelectorAll(".map-style-card");
     styleCards.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const style = btn.getAttribute("data-map-style");
-        if (style) this.setMapStyle(style);
-        this.toggleMapLayersFlyout(false);
+      btn.addEventListener("click", () => {
+        if (btn.dataset.mapStyle === this.mapStyle) return;
+        this.setMapStyle(btn.dataset.mapStyle, { announce: false });
         this._haptic?.('selection');
       });
     });
@@ -2825,13 +2834,6 @@ class AurafiskyApp {
     this._initMapColorLegend();
 
 
-    document.getElementById("closeMapLayersBtn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.toggleMapLayersFlyout(false);
-      this._haptic?.('selection');
-    });
-
-    // Event delegation on flyout for robust close button handling (survives DOM recreation)
     this.$.mapLayersFlyout?.addEventListener("click", (e) => {
       if (e.target.closest("#closeMapLayersBtn")) {
         e.stopPropagation();
@@ -3007,11 +3009,7 @@ class AurafiskyApp {
       this.$.termsAcceptBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.termsAccepted = true;
-        try {
-          localStorage.setItem("aurafisky_terms_accepted", "true");
-          localforage.setItem("termsAccepted", true);
-        } catch (_) {}
+        this.setTermsAccepted(true);
         this.hideTermsModal();
         this.saveUserDataToCloud();
         this.showToast("Terms & Conditions accepted.", "success");
@@ -4423,6 +4421,7 @@ class AurafiskyApp {
       }
       if (this._localCache.termsAccepted != null) {
         this.termsAccepted = this._localCache.termsAccepted;
+        this.syncTermsConsentUI();
       }
       if (this._localCache.timeline24h != null) {
         this.timeline24hMode = this._localCache.timeline24h;
@@ -4458,7 +4457,7 @@ class AurafiskyApp {
       const existingBadge = this.$.panelLocationName.querySelector(".home-badge");
       if (existingBadge) existingBadge.remove();
       const isCoord = /^\s*[-+]?\d+\.?\d*°?\s*[NSEW]?\s*,\s*[-+]?\d+\.?\d*°?\s*[NSEW]?\s*$/i.test(targetName);
-      const displayHeader = isCoord ? "Locating..." : (shortPlaceName(targetName) || targetName);
+      const displayHeader = isCoord ? targetName : (shortPlaceName(targetName) || targetName);
       this.$.panelLocationName.textContent = displayHeader;
       this.$.panelLocationName.title = targetName;
     }
@@ -4613,7 +4612,7 @@ class AurafiskyApp {
             </div>
             <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span class="font-semibold text-slate-800 dark:text-slate-200 truncate select-text cursor-text" title="${this._escapeHtml(roadDisplay)}">🛣️ ${this._escapeHtml(roadDisplay)}</span>
-              ${detectedHwy ? `<div class="flex items-center gap-1.5 flex-shrink-0"><button type="button" onclick="window.openHighwayInspectorModal?.('${detectedHwy.id}', ${effLat}, ${effLng})" class="text-[9.5px] text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer">Inspect</button><span class="text-slate-300 dark:text-slate-600">·</span><button type="button" onclick="window.traceHighwayOnMap?.('${detectedHwy.id}')" class="text-[9.5px] text-teal-600 dark:text-teal-400 font-bold hover:underline cursor-pointer">Trace ➔</button></div>` : ''}
+              ${detectedHwy ? `<div class="flex items-center gap-1.5 flex-shrink-0"><button type="button" data-highway-action="inspect" class="text-[9.5px] text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer">Inspect</button><span class="text-slate-300 dark:text-slate-600">·</span><button type="button" data-highway-action="trace" class="text-[9.5px] text-teal-600 dark:text-teal-400 font-bold hover:underline cursor-pointer">Trace ➔</button></div>` : ''}
             </div>
           </div>
           ` : ''}
@@ -4637,6 +4636,17 @@ class AurafiskyApp {
           ${b.fullAddress || "No additional street address available for these coordinates."}
         </div>
       `;
+
+      if (detectedHwy) {
+        content.querySelector('[data-highway-action="inspect"]')?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          window.openHighwayInspectorModal?.(detectedHwy.id, effLat, effLng);
+        });
+        content.querySelector('[data-highway-action="trace"]')?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          window.traceHighwayOnMap?.(detectedHwy.id);
+        });
+      }
 
       const toggleBtn = content.querySelector("#viewFullAddressBtn");
       const fullDetail = content.querySelector("#fullAddressDetail");
@@ -4834,6 +4844,47 @@ class AurafiskyApp {
     return promise;
   }
 
+  _syncVerifiedNameToSavedPlaces(lat, lng, name, lang = "en") {
+    if (!name || lat == null || lng == null) return;
+    const langKey = this._normalizeLangKey(lang);
+    const samePoint = (place) => place && place.lat != null && place.lng != null &&
+      haversineMeters(Number(place.lat), Number(place.lng), Number(lat), Number(lng)) <= 10;
+    const updateName = (place) => {
+      if (!samePoint(place)) return false;
+      const localizedNames = { ...(place.localizedNames || {}) };
+      let changed = localizedNames[langKey] !== name;
+      localizedNames[langKey] = name;
+      if (langKey === "en" && place.name !== name) {
+        place.name = name;
+        changed = true;
+      }
+      if (changed) place.localizedNames = localizedNames;
+      return changed;
+    };
+
+    let homeChanged = false;
+    if (this.defaultLocation && updateName(this.defaultLocation)) {
+      homeChanged = true;
+      try {
+        localStorage.setItem("defaultLocation", JSON.stringify(this.defaultLocation));
+      } catch (_) {}
+      if (typeof localforage !== "undefined") {
+        localforage.setItem("defaultLocation", this.defaultLocation).catch(() => {});
+      }
+      this.updateHomeButton?.();
+      this.updateHomeMarker?.();
+      this.updateSettingsUIFromLocal?.();
+      this.saveUserDataToCloud?.();
+    }
+
+    let bookmarksChanged = false;
+    for (const bookmark of this.bookmarks || []) {
+      if (updateName(bookmark)) bookmarksChanged = true;
+    }
+    if (bookmarksChanged) this.saveBookmarks?.();
+    if (homeChanged || bookmarksChanged) this.renderMyPlaces?.();
+  }
+
   async resolveLocationAddress(lat, lng, fallbackName, opts = {}) {
     if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) {
       this._renderLocationAddressCard(null, fallbackName, lat, lng);
@@ -4867,11 +4918,6 @@ class AurafiskyApp {
         return DOMPurify.sanitize(String(str || ""));
       return String(str || "").replace(/[<>&]/g, "");
     };
-    const isCoordOrGenericName = (val) =>
-      !val ||
-      /^\s*[-+]?\d+\.?\d*°?\s*[NSEW]?\s*,\s*[-+]?\d+\.?\d*°?\s*[NSEW]?\s*$/i.test(val) ||
-      /^(locating\.\.\.|unknown location|fetching weather\.\.\.|location address)$/i.test(val.trim());
-
     try {
       const res = await reverseGeocode(lat, lng, {
         lang: userLang,
@@ -4888,13 +4934,10 @@ class AurafiskyApp {
       this.addressResolvedForLng = lng;
       this._renderLocationAddressCard(this.selectedAddress, this.selectedDisplayName, lat, lng);
 
-      let resolvedName = this._cleanLocationName(res.name || "");
-      if (isCoordOrGenericName(resolvedName)) {
-        const cleanFallback = this._cleanLocationName(fallbackName || "");
-        if (!isCoordOrGenericName(cleanFallback)) {
-          resolvedName = cleanFallback;
-        }
-      }
+      // Never keep a supplied/restored label just because it looks meaningful:
+      // it may describe the previous point. Only a coordinate-verified reverse
+      // result may name this selection; otherwise show the actual coordinates.
+      let resolvedName = this._cleanLocationName(verifiedNameOrCoordinates(res, lat, lng));
       if (
         resolvedName &&
         this._locationNeedsScriptTranslation(resolvedName, userLang) &&
@@ -4911,19 +4954,15 @@ class AurafiskyApp {
       }
       if (isStale()) return;
 
-      const isGenericOrCoordOrInvalidOcean =
-        isCoordOrGenericName(this.selectedName) ||
-        (isOceanName(this.selectedName) && (!isOceanName(resolvedName) || isCoordinateOnLand(lat, lng)));
-      const shouldForceUpdate =
-        Boolean(opts?.forceUpdateName) ||
-        this._locationNeedsScriptTranslation(this.selectedName || "", userLang);
-
-      if (resolvedName && (isGenericOrCoordOrInvalidOcean || shouldForceUpdate)) {
+      if (resolvedName) {
         this.selectedName = resolvedName;
         this._updateHeaderLocationAndCoords(resolvedName, lat, lng);
         this._updateUrlParams(lat, lng, resolvedName);
-        if (!opts?.isFallback && !opts?.isAutomaticDefault && !opts?.restored) {
+        if (!opts?.isFallback && !opts?.isAutomaticDefault) {
           this._persistSession(lat, lng, resolvedName, true);
+        }
+        if (res.coordinateMatch?.verified === true) {
+          this._syncVerifiedNameToSavedPlaces?.(lat, lng, resolvedName, userLang);
         }
         if (typeof this.updateHomeButton === "function") {
           this.updateHomeButton();
@@ -5096,6 +5135,7 @@ class AurafiskyApp {
   }
 
   async selectLocation(lat, lng, name, options = {}) {
+    this.$.weatherPanel.classList.remove("awaiting-location");
     if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) {
       return;
     }
@@ -5257,7 +5297,7 @@ class AurafiskyApp {
           cached.address &&
           cached.addressLat != null &&
           cached.addressLng != null &&
-          haversineMeters(cached.addressLat, cached.addressLng, lat, lng) < 1500
+          haversineMeters(cached.addressLat, cached.addressLng, lat, lng) <= CACHED_ADDRESS_REUSE_MAX_DISTANCE_M
         ) {
           this.selectedAddress = cached.address;
           this.selectedDisplayName = cached.displayName || cached.name || '';
@@ -5321,7 +5361,7 @@ class AurafiskyApp {
         if (
           this.selectedAddress &&
           this.addressResolvedForLat != null &&
-          haversineMeters(this.addressResolvedForLat, this.addressResolvedForLng, lat, lng) < 1500
+          haversineMeters(this.addressResolvedForLat, this.addressResolvedForLng, lat, lng) <= CACHED_ADDRESS_REUSE_MAX_DISTANCE_M
         ) {
           cachePayload.address = this.selectedAddress;
           cachePayload.displayName = this.selectedDisplayName;
@@ -10311,6 +10351,7 @@ class AurafiskyApp {
   }
 
   openPlainPromptWeatherCard() {
+    this.$.weatherPanel.classList.add("awaiting-location");
     this.selectedLat = null;
     this.selectedLng = null;
     this.selectedName = null;
@@ -10556,7 +10597,7 @@ class AurafiskyApp {
 
   /**
    * Toggles dedicated Full-Screen / Wide Mode for the weather panel.
-   * On desktop: expands card to wide 2-column layout (780px) and persists preference.
+   * On desktop: expands the card into a responsive wide layout and persists preference.
    * On mobile: snaps between full-screen sheet and peek mode.
    */
   toggleWideWeatherPanel(force) {
@@ -10588,7 +10629,8 @@ class AurafiskyApp {
       // Boundary check: ensure panel stays within visible viewport
       const rect = this.$.weatherPanel.getBoundingClientRect();
       if (rect.right > window.innerWidth - 16) {
-        const newLeft = Math.max(16, window.innerWidth - 800);
+        const panelWidth = this.$.weatherPanel.getBoundingClientRect().width;
+        const newLeft = Math.max(16, window.innerWidth - panelWidth - 16);
         this.$.weatherPanel.style.left = `${newLeft}px`;
       }
     } else {
@@ -11009,19 +11051,22 @@ class AurafiskyApp {
     const layersBtn = this.$.mobileNavLayersBtn;
     if (!mapBtn) return;
 
-    const routePanelOpen = document.getElementById("routePanel") && !document.getElementById("routePanel").classList.contains("hidden");
+    const routePanelOpen = ["routePanel", "routeDropdown"].some((id) =>
+      document.getElementById(id)?.classList.contains("hidden") === false,
+    );
     const savedOpen = this.$.bookmarksDropdown && !this.$.bookmarksDropdown.classList.contains("hidden");
     const layersOpen = this.$.mapLayersFlyout && !this.$.mapLayersFlyout.classList.contains("hidden");
     const weatherOpen = this.$.weatherPanel?.classList.contains("open") && !this.$.weatherPanel?.classList.contains("minimized");
+    weatherBtn?.setAttribute("aria-expanded", String(Boolean(weatherOpen)));
 
     [mapBtn, weatherBtn, routeBtn, savedBtn, layersBtn].forEach((btn) => btn?.classList.remove("active"));
 
-    if (routePanelOpen && routeBtn) {
+    if (layersOpen && layersBtn) {
+      layersBtn.classList.add("active");
+    } else if (routePanelOpen && routeBtn) {
       routeBtn.classList.add("active");
     } else if (savedOpen && savedBtn) {
       savedBtn.classList.add("active");
-    } else if (layersOpen && layersBtn) {
-      layersBtn.classList.add("active");
     } else if (weatherOpen && weatherBtn) {
       weatherBtn.classList.add("active");
     } else if (mapBtn) {
@@ -11092,30 +11137,24 @@ class AurafiskyApp {
     });
 
     weatherBtn?.addEventListener("click", () => {
-      setActiveBtn(weatherBtn);
       this.$.bookmarksDropdown?.classList.add("hidden");
       this.toggleMapLayersFlyout(false);
       this.toggleHomeDropdown(false);
-      if (!this.$.weatherPanel?.classList.contains("open")) {
-        if (this.selectedLat != null && this.selectedLng != null) {
-          this.showWeatherPanel();
-        } else if (this.defaultLocation && this.defaultLocation.lat != null) {
-          this.selectLocation(this.defaultLocation.lat, this.defaultLocation.lng, this.getLocalizedLocationName(this.defaultLocation) || this.defaultLocation.name);
-        } else {
-          this.getMyLocation();
-        }
-      } else if (this.$.weatherPanel?.classList.contains("minimized")) {
-        this.toggleMinimizeWeatherPanel();
-      } else {
-        this.switchWeatherTab("overview");
-        const content = this.$.weatherPanelContent;
-        if (content) content.scrollTop = 0;
+      if (this.selectedLat == null || this.selectedLng == null) {
+        this.syncMobileBottomNavState();
+        this.$.searchInput?.focus();
+        return;
       }
+      if (!this.$.weatherPanel?.classList.contains("open")) {
+        this.showWeatherPanel();
+      }
+      this.switchWeatherTab("overview");
+      if (this.$.weatherPanelContent) this.$.weatherPanelContent.scrollTop = 0;
+      this.toggleWideWeatherPanel(true);
       this._haptic("light");
     });
 
     routeBtn?.addEventListener("click", () => {
-      setActiveBtn(routeBtn);
       this.hideWeatherPanel();
       this.toggleHomeDropdown(false);
       if (this.googleMapsMobile) {
@@ -11134,6 +11173,7 @@ class AurafiskyApp {
       } else {
         this.$.routeBtn?.click();
       }
+      this.syncMobileBottomNavState();
       this._haptic("light");
     });
 
@@ -11187,14 +11227,8 @@ class AurafiskyApp {
     layersBtn?.addEventListener("click", (e) => {
       e.stopPropagation();
       this.$.bookmarksDropdown?.classList.add("hidden");
-      const isHidden = this.$.mapLayersFlyout?.classList.contains("hidden");
-      if (isHidden) {
-        setActiveBtn(layersBtn);
-        this.toggleMapLayersFlyout(true);
-      } else {
-        this.toggleMapLayersFlyout(false);
-        this.syncMobileBottomNavState();
-      }
+      this.toggleHomeDropdown(false);
+      this.toggleMapLayersFlyout();
       this._haptic("light");
     });
   }
@@ -11577,11 +11611,6 @@ class AurafiskyApp {
   _applyLoadingVisuals(pct) {
     const safePct = Math.max(0, Math.min(100, Math.round(pct)));
     this._loadingDisplayedPct = safePct;
-    const ring = document.getElementById("loaderProgressRing");
-    if (ring) {
-      const circumference = 295.31;
-      ring.style.strokeDashoffset = (circumference * (1 - safePct / 100)).toFixed(2);
-    }
     const barFill = document.getElementById("loaderBarFill");
     if (barFill) {
       barFill.style.width = `${safePct}%`;
@@ -11619,7 +11648,7 @@ class AurafiskyApp {
   }
 
   /**
-   * Update loading overlay progress ring, bar, and localized telemetry label.
+   * Update the startup progress bar and localized status.
    * Monotonic so parallel startup tasks never cause the progress indicator to jump backward.
    */
   setLoadingProgress(pct, statusText, phaseText) {
@@ -11645,16 +11674,16 @@ class AurafiskyApp {
     const inferredPhase =
       phaseText ||
       (nextTarget >= 100
-        ? "Live radar active"
+        ? "Ready"
         : nextTarget >= 80
-          ? "Live forecast"
+          ? "Loading weather"
           : nextTarget >= 65
-            ? "Location sync"
+            ? "Finding location"
             : nextTarget >= 45
-              ? "Basemap & layers"
+              ? "Loading map layers"
               : nextTarget >= 20
-                ? "Map engine"
-                : "Starting engine");
+                ? "Loading map"
+                : "Starting up");
 
     const phaseEl = document.getElementById("loaderPhaseText");
     if (phaseEl && inferredPhase) {
@@ -11711,9 +11740,9 @@ class AurafiskyApp {
       }
     };
     const phaseEl = document.getElementById("loaderPhaseText");
-    if (phaseEl) phaseEl.textContent = tr("Live radar active");
+    if (phaseEl) phaseEl.textContent = tr("Ready");
     const statusEl = document.getElementById("loaderStatusText");
-    if (statusEl) statusEl.textContent = tr("Ready");
+    if (statusEl) statusEl.textContent = "";
 
     if (options?.immediate) {
       startFadeOut();
@@ -11732,6 +11761,27 @@ class AurafiskyApp {
     if (!this.$.termsModal) return;
     this.$.termsModal.classList.add("hidden");
     this.$.termsModal.style.display = "none";
+  }
+
+  syncTermsConsentUI() {
+    const accepted = !!this.termsAccepted;
+    if (this.$.accountTermsCheckbox) this.$.accountTermsCheckbox.checked = accepted;
+    if (this.$.googleSignInBtn) this.$.googleSignInBtn.disabled = !accepted;
+    if (this.$.accountTermsRequired) {
+      this.$.accountTermsRequired.textContent = accepted
+        ? "Acceptance saved on this device."
+        : "Accept to continue with Google.";
+    }
+  }
+
+  setTermsAccepted(accepted) {
+    this.termsAccepted = !!accepted;
+    this.syncTermsConsentUI();
+    try {
+      if (this.termsAccepted) localStorage.setItem("aurafisky_terms_accepted", "true");
+      else localStorage.removeItem("aurafisky_terms_accepted");
+      Promise.resolve(localforage.setItem("termsAccepted", this.termsAccepted)).catch(() => {});
+    } catch (_) {}
   }
 
   showOnboardingTour() {
@@ -11842,7 +11892,7 @@ class AurafiskyApp {
   }
 
   async signInWithGoogle() {
-    if (!this.termsAccepted) {
+    if (!this.termsAccepted || (this.$.accountTermsCheckbox && !this.$.accountTermsCheckbox.checked)) {
       this.showToast("Please accept the Terms & Conditions first.", "info");
       this.showTermsModal();
       return;
@@ -12074,6 +12124,7 @@ class AurafiskyApp {
 
         if (data.termsAccepted) {
           this.termsAccepted = true;
+          this.syncTermsConsentUI();
         }
 
         if (data.preferences) {
@@ -12320,6 +12371,7 @@ class AurafiskyApp {
     const isHidden = this.$.accountDialog.classList.contains("hidden");
     const show = force !== undefined ? force : isHidden;
     if (show) {
+      this.syncTermsConsentUI();
       this.pushHistoryOverlay("account");
     } else {
       this.popHistoryOverlay("account");
@@ -12807,29 +12859,21 @@ class AurafiskyApp {
       if (tabMap[tab]) btn.textContent = tabMap[tab];
     });
 
-    // 2. Update Bottom Navigation Labels
-    const homeLabel = document.querySelector("#mobileNavHomeBtn span.text-\\[11px\\]");
-    if (homeLabel) homeLabel.textContent = t("nav_home", lang) || "Set Home";
-    const routeLabel = document.querySelector("#mobileNavRouteBtn span.text-\\[11px\\]");
-    if (routeLabel) routeLabel.textContent = t("nav_route", lang) || "Route Weather";
-    const favLabel = document.querySelector("#mobileNavFavsBtn span.text-\\[11px\\]");
-    if (favLabel) favLabel.textContent = t("nav_favs", lang) || "Favourites";
-
-    // 3. Update Header quick chip pills
+    // 2. Update Header quick chip pills
     const chipAskAura = document.querySelector('.mobile-quick-chip[data-category="aura"] span:last-child');
     if (chipAskAura) chipAskAura.textContent = t("chip_ask_aura", lang) || "Ask Aura";
     const chipRadar = document.querySelector('.mobile-quick-chip[data-category="radar"] span:last-child');
     if (chipRadar) chipRadar.textContent = t("chip_rain_radar", lang) || "Rain Radar";
     const chipRoute = document.querySelector('.mobile-quick-chip[data-category="route-weather"] span:last-child');
-    if (chipRoute) chipRoute.textContent = t("chip_route_weather", lang) || "Route Weather";
+    if (chipRoute) chipRoute.textContent = "Route Studio";
 
-    // 4. Update Settings Labels
+    // 3. Update Settings Labels
     const appLangLabel = document.getElementById("settingsAppLanguageLabel");
     if (appLangLabel) appLangLabel.textContent = t("settings_app_language", lang) || "App language";
     const appLangSub = document.getElementById("settingsAppLanguageSub");
     if (appLangSub) appLangSub.textContent = t("settings_app_language_sub", lang) || "All features & tabs";
 
-    // 5. Update Weather Card Actions and Header Titles
+    // 4. Update Weather Card Actions and Header Titles
     const copyBtn = document.getElementById("copyAddressBtnText");
     if (copyBtn) copyBtn.textContent = t("copy", lang) || "Copy";
     const detailsBtn = document.getElementById("toggleAddressCardText");
@@ -13057,7 +13101,7 @@ class AurafiskyApp {
     this._updateMapStyleUI();
   }
 
-  setMapStyle(style) {
+  setMapStyle(style, { announce = true } = {}) {
     if (style === "satellite") style = "hybrid";
     if (!isMapMode(style)) style = 'street';
     this.mapStyle = style;
@@ -13117,7 +13161,7 @@ class AurafiskyApp {
     this._applyPlaceLabels();
     this._updateMapStyleUI();
     const mode = MAP_MODE_BY_ID[style];
-    this.showToast(`Map mode: ${mode ? mode.name : style}`, "info");
+    if (announce) this.showToast(`Map mode: ${mode ? mode.name : style}`, "info");
   }
 
   _updateActiveBasemap() {
@@ -13377,7 +13421,7 @@ class AurafiskyApp {
     cards.forEach((card) => {
       const match = card.getAttribute("data-map-style") === this.mapStyle;
       card.classList.toggle("active", match);
-      card.setAttribute("aria-selected", match ? "true" : "false");
+      card.setAttribute("aria-pressed", String(match));
     });
 
     if (this.$.settingsMapStyleSelect) {
@@ -13395,25 +13439,32 @@ class AurafiskyApp {
   }
 
   toggleMapLayersFlyout(force) {
-    if (!this.$.mapLayersFlyout) return;
-    const isHidden = this.$.mapLayersFlyout.classList.contains("hidden");
+    const flyout = this.$.mapLayersFlyout;
+    if (!flyout) return;
+    const isHidden = flyout.classList.contains("hidden");
     const open = force !== undefined ? force : isHidden;
-    this.$.mapLayersFlyout.classList.toggle("hidden", !open);
-    this.$.mapLayersBtn?.setAttribute("aria-expanded", open ? "true" : "false");
-    this.$.mobileNavLayersBtn?.classList.toggle("active", open);
+    if (open === !isHidden) return;
+    const focusWasInside = flyout.contains(document.activeElement);
+    flyout.classList.toggle("hidden", !open);
+    this.$.mapLayersBtn?.setAttribute("aria-expanded", String(open));
+    this.$.mobileNavLayersBtn?.setAttribute("aria-expanded", String(open));
+    this.syncMobileBottomNavState();
     const backdrop = document.getElementById("mapLayersBackdrop");
     if (backdrop) {
       backdrop.classList.toggle("hidden", !open);
     }
     if (open) {
-      this.$.mapLayersFlyout.classList.remove("minimized");
-      this.$.mapLayersFlyout.scrollTop = 0;
+      this._mapLayersOpener = document.activeElement;
+      flyout.classList.remove("minimized");
+      const body = document.getElementById("mapLayersBody");
+      if (body) body.scrollTop = 0;
       this.pushHistoryOverlay("layers");
       this._updateMapStyleUI();
       this._updateMapLayersActiveBadge();
       if (typeof translateDOM === "function") {
-        translateDOM(this.$.mapLayersFlyout, this.language || detectLocale());
+        translateDOM(flyout, this.language || detectLocale());
       }
+      document.getElementById("closeMapLayersBtn")?.focus({ preventScroll: true });
       if (this.selectedLat != null && this.selectedLng != null) {
         this.updateMarineFloodUI?.(this.selectedLat, this.selectedLng);
       }
@@ -13427,6 +13478,8 @@ class AurafiskyApp {
       }, 150);
     } else {
       this.popHistoryOverlay("layers");
+      if (focusWasInside) this._mapLayersOpener?.focus({ preventScroll: true });
+      this._mapLayersOpener = null;
     }
   }
 
@@ -13637,6 +13690,9 @@ class AurafiskyApp {
     if (isTempActive) {
       // ── Temperature Mode ──
       widget.classList.remove("hidden");
+      gradientBar?.classList.remove("hidden");
+      gradientLabels?.classList.remove("hidden");
+      swatchesList?.classList.remove("hidden");
       if (pillIcon) pillIcon.textContent = "🌡️";
       if (pillTitle) pillTitle.textContent = translateText("Temperature Scale", loc) || "Temperature Scale";
       if (pillSwatches) {
@@ -13645,7 +13701,7 @@ class AurafiskyApp {
           <span class="w-2.5 h-2.5 rounded-full bg-[#16a34a]" title="Mild (10-22°C)"></span>
           <span class="w-2.5 h-2.5 rounded-full bg-[#eab308]" title="Warm (22-28°C)"></span>
           <span class="w-2.5 h-2.5 rounded-full bg-[#ea580c]" title="Hot (28-35°C)"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#dc2626]" title="Extreme (>35°C)"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-[#dc2626]" title="Extreme (≥35°C)"></span>
         `;
       }
       if (cardIcon) cardIcon.textContent = "🌡️";
@@ -13656,10 +13712,13 @@ class AurafiskyApp {
         notification.innerHTML = `<span>🌡️ <strong>${translateText("Active", loc) || "Active"}:</strong> ${translateText("Color circles denote Air Temperature across the region.", loc) || "Color circles denote Air Temperature across the region."}</span>`;
       }
       if (gradientBar) {
-        gradientBar.style.background = "linear-gradient(90deg, #1d4ed8, #0284c7, #16a34a, #eab308, #ea580c, #dc2626)";
+        // The hard stops mirror tempToColor() exactly: <10, 10–22,
+        // 22–28, 28–35, and >=35°C. The former smooth ramp used different
+        // breakpoints from its labels.
+        gradientBar.style.background = "linear-gradient(90deg, #1d4ed8 0%, #1d4ed8 31.9%, #16a34a 32%, #16a34a 57.4%, #eab308 57.5%, #eab308 70.2%, #ea580c 70.3%, #ea580c 85%, #dc2626 85.1%, #dc2626 100%)";
       }
       if (gradientLabels) {
-        gradientLabels.innerHTML = `<span>&lt; 5°C (${translateText("Cold", loc) || "Cold"})</span><span>22°C (${translateText("Mild", loc) || "Mild"})</span><span>&gt; 38°C (${translateText("Extreme", loc) || "Extreme"})</span>`;
+        gradientLabels.innerHTML = `<span>&lt; 10°C (${translateText("Cold", loc) || "Cold"})</span><span>22°C</span><span>&ge; 35°C (${translateText("Extreme", loc) || "Extreme"})</span>`;
       }
       if (swatchesList) {
         swatchesList.innerHTML = `
@@ -13681,7 +13740,7 @@ class AurafiskyApp {
           </div>
           <div class="flex items-center gap-2">
             <span class="w-3 h-3 rounded-full bg-[#dc2626] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">&gt; 35°C</strong> (&gt; 95°F) · ${translateText("Very Hot / Extreme Heat", loc) || "Very Hot / Extreme Heat"}</span>
+            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">≥ 35°C</strong> (≥ 95°F) · ${translateText("Very Hot / Extreme Heat", loc) || "Very Hot / Extreme Heat"}</span>
           </div>
         `;
       }
@@ -13691,48 +13750,20 @@ class AurafiskyApp {
     } else if (isElevationActive) {
       // ── Elevation Relief Mode ──
       widget.classList.remove("hidden");
+      gradientBar?.classList.add("hidden");
+      gradientLabels?.classList.add("hidden");
+      swatchesList?.classList.add("hidden");
       if (pillIcon) pillIcon.textContent = "🧭";
       if (pillTitle) pillTitle.textContent = translateText("Elevation Key", loc) || "Elevation Key";
       if (pillSwatches) {
-        pillSwatches.innerHTML = `
-          <span class="w-2.5 h-2.5 rounded-full bg-[#388e3c]" title="Lowlands (0-200m)"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#8bc34a]" title="Hills (200-500m)"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#f57c00]" title="Plateaus (500-1000m)"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#d32f2f]" title="Peaks (>1000m)"></span>
-        `;
+        pillSwatches.innerHTML = "";
       }
       if (cardIcon) cardIcon.textContent = "🧭";
-      if (cardTitle) cardTitle.textContent = translateText("Topographic Elevation", loc) || "Topographic Elevation";
-      if (cardSubtitle) cardSubtitle.textContent = translateText("Height Above Sea Level (Relief)", loc) || "Height Above Sea Level (Relief)";
+      if (cardTitle) cardTitle.textContent = translateText("Topographic Relief", loc) || "Topographic Relief";
+      if (cardSubtitle) cardSubtitle.textContent = translateText("Terrain shading from the selected map style", loc) || "Terrain shading from the selected map style";
       if (notification) {
-        notification.className = "px-2.5 py-1.5 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-[11px] font-medium text-amber-900 dark:text-amber-200 leading-snug";
-        notification.innerHTML = `<span>⚠️ <strong>${translateText("Notice", loc) || "Notice"}:</strong> ${translateText("Red, orange & green shades denote Elevation above sea level, not temperature.", loc) || "Red, orange & green shades denote Elevation above sea level, not temperature."}</span>`;
-      }
-      if (gradientBar) {
-        gradientBar.style.background = "linear-gradient(90deg, #388e3c, #8bc34a, #fbc02d, #f57c00, #d32f2f, #795548)";
-      }
-      if (gradientLabels) {
-        gradientLabels.innerHTML = `<span>0 m (${translateText("Coast", loc) || "Coast"})</span><span>500 m</span><span>1,500 m+ (${translateText("Peaks", loc) || "Peaks"})</span>`;
-      }
-      if (swatchesList) {
-        swatchesList.innerHTML = `
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#388e3c] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">0 – 200 m</strong> (0 – 650 ft) · ${translateText("Coastal lowlands & plains", loc) || "Coastal lowlands & plains"}</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#8bc34a] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">200 – 500 m</strong> (650 – 1,600 ft) · ${translateText("Foothills & river valleys", loc) || "Foothills & river valleys"}</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#f57c00] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">500 – 1,000 m</strong> (1,600 – 3,300 ft) · ${translateText("Tablelands & plateaus", loc) || "Tablelands & plateaus"}</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#d32f2f] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">&gt; 1,000 m</strong> (&gt; 3,300 ft) · ${translateText("Mountain ridges & peaks", loc) || "Mountain ridges & peaks"}</span>
-          </div>
-        `;
+        notification.className = "px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-snug";
+        notification.textContent = translateText("Terrain colors and shading are provided by the selected map style; no numeric elevation scale is shown.", loc) || "Terrain colors and shading are provided by the selected map style; no numeric elevation scale is shown.";
       }
       if (switchModeIcon) switchModeIcon.textContent = "🌡️";
       if (switchModeText) switchModeText.textContent = translateText("Show Live Temperature Grid", loc) || "Show Live Temperature Grid";
@@ -13740,43 +13771,20 @@ class AurafiskyApp {
     } else {
       // ── Standard Basemap (Street/Satellite) ──
       widget.classList.remove("hidden");
+      gradientBar?.classList.add("hidden");
+      gradientLabels?.classList.add("hidden");
+      swatchesList?.classList.add("hidden");
       if (pillIcon) pillIcon.textContent = "🗺️";
       if (pillTitle) pillTitle.textContent = translateText("Map Key", loc) || "Map Key";
       if (pillSwatches) {
-        pillSwatches.innerHTML = `
-          <span class="w-2.5 h-2.5 rounded-full bg-[#388e3c]" title="Lowlands"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#f57c00]" title="Plateau"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-[#d32f2f]" title="Peaks"></span>
-        `;
+        pillSwatches.innerHTML = "";
       }
       if (cardIcon) cardIcon.textContent = "🗺️";
-      if (cardTitle) cardTitle.textContent = translateText("Map Color Legend", loc) || "Map Color Legend";
-      if (cardSubtitle) cardSubtitle.textContent = translateText("Elevation & Temperature Keys", loc) || "Elevation & Temperature Keys";
+      if (cardTitle) cardTitle.textContent = translateText("Map Key", loc) || "Map Key";
+      if (cardSubtitle) cardSubtitle.textContent = translateText("Basemap colors vary by map style", loc) || "Basemap colors vary by map style";
       if (notification) {
         notification.className = "px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-snug";
-        notification.innerHTML = `<span>${translateText("Switch between Topographic Elevation relief and Live Temperature Grid overlays.", loc) || "Switch between <strong>Topographic Elevation</strong> relief and <strong>Live Temperature Grid</strong> overlays."}</span>`;
-      }
-      if (gradientBar) {
-        gradientBar.style.background = "linear-gradient(90deg, #388e3c, #8bc34a, #fbc02d, #f57c00, #d32f2f, #795548)";
-      }
-      if (gradientLabels) {
-        gradientLabels.innerHTML = `<span>0 m (${translateText("Coast", loc) || "Coast"})</span><span>500 m</span><span>1,500 m+ (${translateText("Peaks", loc) || "Peaks"})</span>`;
-      }
-      if (swatchesList) {
-        swatchesList.innerHTML = `
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#388e3c] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">${translateText("Green", loc) || "Green"}</strong>: ${translateText("Coastal plains & lowlands (0-200m)", loc) || "Coastal plains & lowlands (0-200m)"}</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#f57c00] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">${translateText("Orange", loc) || "Orange"}</strong>: ${translateText("Plateaus & tablelands (500-1000m)", loc) || "Plateaus & tablelands (500-1000m)"}</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full bg-[#d32f2f] flex-shrink-0"></span>
-            <span class="text-slate-600 dark:text-slate-300"><strong class="text-slate-900 dark:text-slate-100">${translateText("Red", loc) || "Red"}</strong>: ${translateText("High mountain peaks (>1000m)", loc) || "High mountain peaks (>1000m)"}</span>
-          </div>
-        `;
+        notification.textContent = translateText("Basemap colors come from the selected map provider. Enable an overlay to see its color key.", loc) || "Basemap colors come from the selected map provider. Enable an overlay to see its color key.";
       }
       if (switchModeIcon) switchModeIcon.textContent = "🌡️";
       if (switchModeText) switchModeText.textContent = translateText("Show Live Temperature Grid", loc) || "Show Live Temperature Grid";
@@ -13851,21 +13859,24 @@ function bootAurafisky() {
     if (ov) {
       ov.textContent = "";
       const card = document.createElement("div");
-      card.className = "text-center p-6 bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-sm mx-4";
-      const title = document.createElement("p");
-      title.className = "text-rose-500 font-semibold mb-2";
-      title.textContent = "Startup Error";
+      card.className = "loader-stage loader-error";
+      const title = document.createElement("h1");
+      title.className = "loader-phase";
+      title.textContent = "Aurafisky couldn’t start";
       const body = document.createElement("p");
-      body.className = "text-sm text-slate-600 dark:text-slate-400 mb-4";
+      body.className = "loader-status";
+      body.setAttribute("role", "alert");
       body.textContent = err?.message || "An error occurred during startup.";
       const retryBtn = document.createElement("button");
       retryBtn.id = "bootRetryBtn";
       retryBtn.type = "button";
-      retryBtn.className = "px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:opacity-90";
       retryBtn.textContent = "Retry";
+      retryBtn.setAttribute("aria-describedby", "bootErrorMessage");
+      body.id = "bootErrorMessage";
       retryBtn.addEventListener("click", () => location.reload());
       card.append(title, body, retryBtn);
       ov.appendChild(card);
+      retryBtn.focus();
     }
   }
 }

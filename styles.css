@@ -682,6 +682,7 @@ html, body {
     pointer-events: none;
   }
 }
+
 @media (min-width: 768px) {
   body:has(.weather-panel.open:not(.minimized):not(.wide-mode)) #timelineBar {
     left: 412px !important;
@@ -1778,15 +1779,6 @@ button:active:not(.ol-zoom):not(.ol-rotate):not(.marker-close-btn):not(.weather-
   max-width: 360px;
 }
 
-/* Loading overlay: crisp atmospheric base (prevents UI bleed-through) */
-#loadingOverlay {
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  background: rgba(248, 250, 252, 0.985);
-}
-.dark #loadingOverlay {
-  background: rgba(2, 6, 23, 0.985);
-}
 #weatherPanelTabs.dragging {
   cursor: grabbing;
   user-select: none;
@@ -4760,21 +4752,6 @@ button, a, input, select, textarea, [role="button"] {
   display: block !important;
 }
 
-.map-style-card {
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.map-style-card.active {
-  border-color: var(--primary) !important;
-  background-color: rgba(16, 185, 129, 0.1) !important;
-  box-shadow: 0 0 0 2px var(--primary);
-}
-.dark .map-style-card.active {
-  background-color: rgba(16, 185, 129, 0.18) !important;
-}
-.map-style-card.active span:last-child {
-  color: var(--primary) !important;
-  font-weight: 700;
-}
 #mapLayersBtn.layers-active {
   border-color: var(--primary);
   color: var(--primary);
@@ -4928,7 +4905,7 @@ button, a, input, select, textarea, [role="button"] {
   box-shadow: 0 0 10px rgba(0, 77, 64, 0.5);
 }
 
-/* Aura Material 3-Tab Bottom Navigation */
+/* Mobile bottom navigation */
 .aura-tab-btn,
 .google-tab-btn {
   position: relative;
@@ -4967,20 +4944,6 @@ button, a, input, select, textarea, [role="button"] {
 .aura-tab-btn.active::after,
 .google-tab-btn.active::after {
   display: none !important;
-}
-
-/* Ensure auxiliary compatibility buttons never render or occupy space */
-#mobileNavWeatherBtn,
-#mobileNavLayersBtn {
-  display: none !important;
-  visibility: hidden !important;
-  width: 0 !important;
-  height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  opacity: 0 !important;
-  position: absolute !important;
-  pointer-events: none !important;
 }
 
 /* Right Floating Map Controls */
@@ -5329,9 +5292,10 @@ button, a, input, select, textarea, [role="button"] {
 /* Wide Mode on Desktop & Tablets (min-width: 640px) */
 @media (min-width: 640px) {
   #weatherPanel.wide-mode {
-    width: 780px !important;
+    width: min(1040px, calc(100vw - 32px)) !important;
     max-width: calc(100vw - 32px) !important;
-    max-height: calc(100vh - 96px) !important;
+    max-height: calc(100vh - 134px) !important;
+    max-height: calc(100dvh - 134px) !important;
     box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
     z-index: 1001 !important;
   }
@@ -5343,11 +5307,18 @@ button, a, input, select, textarea, [role="button"] {
   /* Two-column responsive grid for Overview Tab (only when active) */
   #weatherPanel.wide-mode #weatherTabOverview.active {
     display: grid !important;
-    grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
     grid-auto-flow: dense !important;
-    column-gap: 1.25rem;
+    column-gap: clamp(0.75rem, 1.5vw, 1.25rem);
     row-gap: 0.85rem;
     align-items: start;
+    min-width: 0;
+  }
+
+  #weatherPanel.wide-mode #weatherTabOverview > *,
+  #weatherPanel.wide-mode .weather-tab-panel.active > * {
+    min-width: 0;
+    max-width: 100%;
   }
 
   /* Inactive tabs are strictly hidden in wide mode */
@@ -6013,4 +5984,124 @@ button, a, input, select, textarea, [role="button"] {
 #mapModeLoadingIndicator .animate-spin {
   border-color: rgba(13, 148, 136, 0.25) !important;
   border-top-color: #0d9488 !important;
+}
+
+/* Keep expanded overview cards in one column until two fit comfortably. */
+@media (min-width: 640px) and (max-width: 879px) {
+  #weatherPanel.wide-mode #weatherTabOverview.active {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #weatherPanel.wide-mode :is(#mainTempCard, #dailyBriefingCard, #overviewQuickStats, #todaySummarySection, #smartTodosCard, #discoveriesSection),
+  #weatherPanel.wide-mode #weatherTabOverview > div:has(#briefingBtn) {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+}
+/* Explore Extremes: responsive model-comparison cards */
+.extremes-dialog {
+  width: min(calc(100% - 2rem), 58rem);
+  max-height: min(88vh, 54rem);
+}
+
+.extremes-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.extremes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.extreme-card {
+  width: 100%;
+  min-width: 0;
+  padding: 1rem;
+}
+
+.extreme-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 0.85rem;
+  background: #f1f5f9;
+  font-size: 1.25rem;
+}
+
+.dark .extreme-icon {
+  background: #334155;
+}
+
+.extreme-value {
+  margin-top: 0.85rem;
+  line-height: 1.15;
+}
+
+.extreme-note {
+  margin-top: 0.35rem;
+  line-height: 1.4;
+}
+
+.extremes-footnote {
+  margin-top: 1rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.85rem;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.dark .extremes-footnote {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+#extremesPanel.extremes-fullscreen {
+  padding: 0;
+}
+
+#extremesPanel.extremes-fullscreen .extremes-dialog {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+}
+
+#extremesPanel.extremes-fullscreen .extremes-list {
+  flex: 1;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+#extremesPanel.extremes-fullscreen .extremes-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+}
+
+#extremesPanel.extremes-fullscreen .extreme-card {
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+@media (max-width: 640px) {
+  .extremes-dialog {
+    width: calc(100% - 1rem);
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: 1rem;
+  }
+
+  .extremes-grid {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
+
+  .extreme-card {
+    padding: 0.85rem;
+  }
+
+  #extremesPanel.extremes-fullscreen .extremes-grid {
+    grid-template-columns: 1fr;
+  }
 }

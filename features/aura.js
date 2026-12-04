@@ -557,6 +557,7 @@ export class AuraAssistant {
     this.app = app;
     this.isOpen = false;
     this._streamToken = 0;
+    this._isAnswering = false;
     this._lastLocation = '';
     // Conversation memory: the last answerable intent, so bare follow-ups
     // like "and tomorrow?" re-run it instead of classifying fresh.
@@ -590,6 +591,8 @@ export class AuraAssistant {
       mic: document.getElementById('auraMicBtn'),
       close: document.getElementById('auraCloseBtn'),
       reset: document.getElementById('auraResetBtn'),
+      expand: document.getElementById('auraExpandBtn'),
+      copy: document.getElementById('auraCopyBtn'),
       presets: document.getElementById('auraPresets'),
     };
 
@@ -606,6 +609,8 @@ export class AuraAssistant {
     // googleMapsMobile.js so it keeps its active-state styling.
     this._els.close?.addEventListener('click', () => this.close());
     this._els.reset?.addEventListener('click', () => this.reset());
+    this._els.expand?.addEventListener('click', () => this.toggleFullscreen());
+    this._els.copy?.addEventListener('click', () => this.copyLatestAnswer());
 
     // Clicking the dimmed backdrop (but not the panel) dismisses.
     this._els.modal.addEventListener('click', (e) => {
@@ -754,6 +759,10 @@ export class AuraAssistant {
   close() {
     if (!this._els.modal) return;
     this.isOpen = false;
+    this._els.modal.firstElementChild?.classList.remove('aura-fullscreen');
+    this._els.expand?.setAttribute('aria-pressed', 'false');
+    this._els.expand?.setAttribute('aria-label', 'Expand Aura to full screen');
+    this._els.expand?.setAttribute('title', 'Expand to full screen');
     this.app?.popHistoryOverlay?.("aura");
     this._streamToken++; // cancel any in-flight answer
     this._saveMemory();
@@ -770,6 +779,31 @@ export class AuraAssistant {
       try { this._previousFocus.focus(); } catch { /* ignore */ }
     }
     this._previousFocus = null;
+  }
+
+  toggleFullscreen() {
+    const panel = this._els.modal?.firstElementChild;
+    if (!panel) return;
+    const expanded = panel.classList.toggle('aura-fullscreen');
+    this._els.expand?.setAttribute('aria-pressed', String(expanded));
+    this._els.expand?.setAttribute('aria-label', expanded ? 'Restore Aura size' : 'Expand Aura to full screen');
+    this._els.expand?.setAttribute('title', expanded ? 'Restore window size' : 'Expand to full screen');
+  }
+
+  async copyLatestAnswer() {
+    const answers = this._els.chat?.querySelectorAll('.aura-msg:not(.aura-msg-user) .aura-bubble');
+    const latest = answers?.[answers.length - 1];
+    const text = latest?.innerText?.trim();
+    if (!text) {
+      this.app?.showToast?.('There is no Aura answer to copy yet.', 'info');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      this.app?.showToast?.('Aura answer copied.', 'success');
+    } catch {
+      this.app?.showToast?.('Clipboard access is unavailable in this browser.', 'error');
+    }
   }
 
   reset() {
@@ -808,6 +842,7 @@ export class AuraAssistant {
 
   _submit() {
     const input = this._els.input;
+    if (this._isAnswering) return;
     const q = input?.value.trim();
     if (!q) return;
     input.value = '';
@@ -1715,16 +1750,19 @@ export class AuraAssistant {
 
   async ask(query) {
     const text = (query || '').trim();
-    if (!text) return;
+    if (!text || this._isAnswering) return;
 
+    this._isAnswering = true;
+    if (this._els.send) this._els.send.disabled = true;
     this._bindDelegates();
     this._appendUser(text);
 
+    try {
     const ctx = this._context();
     this._activeCtx = ctx;
     this._renderPresets();
     const loc = ctx.loc || 'this area';
-    const thinking = this._appendTyping(`Reading live model data for ${loc}…`);
+    const thinking = this._appendTyping(`Checking the forecast for ${loc}…`);
 
     // A short, honest beat. No fake network latency is implied.
     await this._sleep(320);
@@ -1759,6 +1797,10 @@ export class AuraAssistant {
 
     // Persist the conversation (memory is local-only, privacy-first).
     this._saveMemory();
+    } finally {
+      this._isAnswering = false;
+      if (this._els.send) this._els.send.disabled = false;
+    }
   }
 
   /**

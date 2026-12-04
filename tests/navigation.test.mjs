@@ -118,16 +118,14 @@ test("navigateHereBtn and mobileDirectionsFab share identical icon, stroke, and 
   assert.equal(fabBtn.getAttribute("aria-label"), "Get Directions");
 
   const navPath = navigateBtn.querySelector("svg path")?.getAttribute("d")?.trim();
-  const fabPath = fabBtn.querySelector("svg path")?.getAttribute("d")?.trim();
-  assert.ok(navPath, "navigateHereBtn must contain SVG path");
-  assert.equal(navPath, fabPath, "both buttons must use the exact same navigation icon path");
+  const fabIcon = fabBtn.querySelector('[data-ui-icon="navigation"]');
+  assert.ok(navPath, "navigateHereBtn must contain the navigation SVG");
+  assert.ok(fabIcon, "mobileDirectionsFab must use the shared navigation icon component");
+  assert.equal(fabIcon.getAttribute("data-ui-icon"), "navigation");
 
-  const navStroke = navigateBtn.querySelector("svg")?.getAttribute("stroke-width");
-  const fabStroke = fabBtn.querySelector("svg")?.getAttribute("stroke-width");
-  assert.equal(navStroke, fabStroke, "both buttons must use consistent stroke-width");
-
-  // Both share matching teal symbol colors and mobileDirectionsFab has white background
+  // Both use the shared teal navigation symbol; the floating control has a white surface.
   assert.ok(navigateBtn.querySelector("svg").getAttribute("class").includes("text-teal-600"));
-  assert.ok(fabBtn.querySelector("svg").getAttribute("class").includes("text-teal-600"));
+  assert.ok(fabBtn.className.includes("text-teal-600"));
+  assert.equal(fabIcon.getAttribute("data-ui-icon-class"), "w-5 h-5");
   assert.ok(fabBtn.className.includes("bg-white/85"), "mobileDirectionsFab must have white background");
 });

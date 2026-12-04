@@ -149,12 +149,6 @@ export class AuraMobileController {
       }
     });
 
-    // Selecting a search suggestion restores the bottom sheet if dismissed
-    input?.addEventListener('focus', () => {
-      if (this.sheetState === 'dismissed') {
-        this.restoreSheet('peek');
-      }
-    });
   }
 
   // ── Horizontally Scrollable Weather Action Chips ─────────────────
@@ -563,9 +557,14 @@ export class AuraMobileController {
     }
 
     // Window resize handler: seamlessly switch between mobile bottom sheet and desktop sidebar
+    let wasMobile = isMobileLayout();
     window.addEventListener('resize', () => {
-      if (!isMobileLayout()) {
-        panel.classList.remove('google-maps-sheet', 'sheet-peek', 'sheet-half', 'sheet-full', 'sheet-side');
+      const mobile = isMobileLayout();
+      const changedLayout = mobile !== wasMobile;
+      wasMobile = mobile;
+      if (!mobile && changedLayout) {
+        panel.classList.remove('aura-sheet', 'google-maps-sheet', 'sheet-peek', 'sheet-half', 'sheet-full', 'sheet-side', 'minimized');
+        document.getElementById('timelineBar')?.classList.remove('hidden-by-sheet');
         panel.style.height = '';
         panel.style.maxHeight = '';
         panel.style.width = '';
@@ -577,12 +576,11 @@ export class AuraMobileController {
         panel.style.transition = '';
         panel.style.opacity = '';
         panel.style.pointerEvents = '';
-      } else {
-        panel.classList.add('google-maps-sheet');
-        // Re-apply the geometry for the orientation we just rotated into.
-        if (this.sheetState && this.sheetState !== 'dismissed') {
-          this.snapSheet(this.sheetState);
-        }
+        this.app?._restoreDesktopPanelPosition?.();
+        this.app?.updateWideButtonState?.(panel.classList.contains('wide-mode'));
+        this.app?.syncMobileBottomNavState?.();
+      } else if (mobile && panel.classList.contains('open')) {
+        this.snapSheet(changedLayout ? 'peek' : this.sheetState, false);
       }
     });
 
@@ -592,7 +590,7 @@ export class AuraMobileController {
     });
   }
 
-  snapSheet(state) {
+  snapSheet(state, vibrate = true) {
     const panel = document.getElementById('weatherPanel');
     if (!panel) return;
 
@@ -636,6 +634,7 @@ export class AuraMobileController {
     const minBtn = document.getElementById('panelMinimizeBtn');
     if (state === 'peek') {
       const targetHeight = 175;
+      panel.style.width = '';
       panel.style.height = `${targetHeight}px`;
       panel.style.maxHeight = `${targetHeight}px`;
       panel.style.top = '';
@@ -689,7 +688,8 @@ export class AuraMobileController {
       this.app?.updateWideButtonState?.(true);
     }
 
-    this._haptic('selection');
+    this.app?.syncMobileBottomNavState?.();
+    if (vibrate) this._haptic('selection');
   }
 
   dismissSheet() {

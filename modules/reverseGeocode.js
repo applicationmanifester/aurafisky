@@ -21,7 +21,7 @@
 //     contributes those.
 //   * When the two disagree about the settlement, the coarser one wins.
 
-import { formatPlaceName, isOceanName, isCoordinateOnLand, formatCoordinates } from './geo.js';
+import { formatPlaceName, isOceanName, isCoordinateOnLand, formatCoordinates, describeCoordinates } from './geo.js';
 
 /** Settlement-level parts, in priority order, per Nominatim's address schema. */
 const SETTLEMENT_KEYS = ['city', 'town', 'village', 'municipality', 'hamlet'];
@@ -87,6 +87,10 @@ export function labelFromReverse(coarse, fine, opts = {}) {
 
   let name = formatPlaceName(merged.address, {
     fallback: sanitize(fine?.display_name || coarse?.display_name),
+    // `suburb` ranks ahead of village in the generic display formatter. When
+    // zoom 14 and 18 disagree, use the settlement we deliberately selected as
+    // authoritative so nearby suburbs cannot give separate villages one name.
+    primaryName: merged.disagreed ? merged.settlement : '',
   });
 
   if (!name) {
@@ -94,6 +98,18 @@ export function labelFromReverse(coarse, fine, opts = {}) {
   }
 
   return { name, ...merged };
+}
+
+/**
+ * Uses a reverse-geocoder label only when its source feature was verified for
+ * these coordinates. A caller-provided name can belong to a prior selection,
+ * so an unverified result falls back to a coordinate-based descriptor.
+ */
+export function verifiedNameOrCoordinates(result, lat, lng) {
+  const name = typeof result?.name === 'string' ? result.name.trim() : '';
+  const isCoordinateName = /^\s*[-+]?\d+(?:\.\d+)?°?\s*[NSEW]?\s*,\s*[-+]?\d+(?:\.\d+)?°?\s*[NSEW]?\s*$/i.test(name);
+  if (result?.coordinateMatch?.verified === true && name && !isCoordinateName) return name;
+  return describeCoordinates(lat, lng) || formatCoordinates(lat, lng);
 }
 
 /**
@@ -110,13 +126,64 @@ export function reverseUrls(lat, lng, lang = 'en') {
 }
 
 // ── Reverse Geocode Cache & In-Flight Deduplication ─────────────────
-const GEOCODE_CACHE_KEY = 'aurafisky_geocode_cache_v1';
+// Bump whenever the label-selection policy changes. Older cache entries can
+// contain the same broad suburb label for distinct village coordinates, so
+// they must not mask the corrected reverse-geocoder result after an update.
+const GEOCODE_CACHE_KEY = 'aurafisky_geocode_cache_v4';
+const LEGACY_GEOCODE_CACHE_KEYS = ['aurafisky_geocode_cache_v3', 'aurafisky_geocode_cache_v2'];
+try {
+  if (typeof localStorage !== 'undefined') {
+    for (const key of LEGACY_GEOCODE_CACHE_KEYS) localStorage.removeItem(key);
+  }
+} catch (_) {}
 const MAX_MEM_CACHE = 150;
+// Reverse providers can return a nearby feature's centroid instead of the
+// exact query point. Accept a distant representative point only when the
+// requested coordinate lies inside the feature's reported bounds.
+const MAX_COARSE_MATCH_DISTANCE_M = 5000;
+const MAX_FINE_MATCH_DISTANCE_M = 2000;
 const memCache = new Map();
 const inFlightRequests = new Map();
 
+export function coordinateDistanceMeters(lat1, lng1, lat2, lng2) {
+  const values = [lat1, lng1, lat2, lng2].map(Number);
+  if (!values.every(Number.isFinite)) return null;
+  const [aLat, aLng, bLat, bLng] = values.map((v) => (v * Math.PI) / 180);
+  const dLat = bLat - aLat;
+  const dLng = bLng - aLng;
+  const h = Math.min(1, Math.sin(dLat / 2) ** 2
+    + Math.cos(aLat) * Math.cos(bLat) * Math.sin(dLng / 2) ** 2);
+  return 6371008.8 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function verifiedResponse(response, lat, lng, maxDistanceM) {
+  if (!response) return { response: null, distanceM: null };
+  if (response.lat == null || response.lon == null || response.lat === '' || response.lon === '') {
+    return { response: null, distanceM: null };
+  }
+  const responseLat = Number(response.lat);
+  const responseLng = Number(response.lon);
+  const distanceM = coordinateDistanceMeters(lat, lng, responseLat, responseLng);
+  const bounds = Array.isArray(response.boundingbox)
+    ? response.boundingbox.map(Number)
+    : null;
+  const hasValidBounds = bounds?.length === 4 && bounds.every(Number.isFinite);
+  let pointInsideBounds = false;
+  if (hasValidBounds) {
+    const [south, north, west, east] = bounds;
+    const longitudeInside = west <= east
+      ? lng >= west && lng <= east
+      : lng >= west || lng <= east;
+    pointInsideBounds = lat >= south && lat <= north && longitudeInside;
+  }
+  if (distanceM == null || (!pointInsideBounds && distanceM > maxDistanceM)) {
+    return { response: null, distanceM };
+  }
+  return { response, distanceM, pointInsideBounds };
+}
+
 function getCacheKey(lat, lng, lang = 'en') {
-  return `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)},${lang.toLowerCase().split(/[-_,]/)[0] || 'en'}`;
+  return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)},${lang.toLowerCase().split(/[-_,]/)[0] || 'en'}`;
 }
 
 export function clearGeocodeCache() {
@@ -125,16 +192,20 @@ export function clearGeocodeCache() {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(GEOCODE_CACHE_KEY);
+      for (const key of LEGACY_GEOCODE_CACHE_KEYS) localStorage.removeItem(key);
     }
   } catch (_) {}
 }
 
 export function getGeocodeCache(lat, lng, lang = 'en') {
   const key = getCacheKey(lat, lng, lang);
+  const cacheItemMatchesPoint = (item) =>
+    item && item.queryLat != null && item.queryLng != null &&
+    Number.isFinite(Number(item.queryLat)) && Number.isFinite(Number(item.queryLng)) &&
+    coordinateDistanceMeters(lat, lng, item.queryLat, item.queryLng) <= 2;
   if (memCache.has(key)) {
     const item = memCache.get(key);
-    // Invalidate stale ocean labels for coordinates known to be on land
-    if (item && isOceanName(item.name) && isCoordinateOnLand(lat, lng)) {
+    if (!cacheItemMatchesPoint(item) || (isOceanName(item.name) && isCoordinateOnLand(lat, lng))) {
       memCache.delete(key);
     } else {
       return item;
@@ -147,7 +218,7 @@ export function getGeocodeCache(lat, lng, lang = 'en') {
         const parsed = JSON.parse(stored);
         if (parsed[key]) {
           const item = parsed[key];
-          if (item && isOceanName(item.name) && isCoordinateOnLand(lat, lng)) {
+          if (!cacheItemMatchesPoint(item) || (isOceanName(item.name) && isCoordinateOnLand(lat, lng))) {
             delete parsed[key];
             localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(parsed));
           } else {
@@ -289,7 +360,34 @@ export async function reverseGeocode(lat, lng, opts = {}) {
 
       if (timeoutId) clearTimeout(timeoutId);
 
-      const labeled = labelFromReverse(coarse, fine, {
+      // Verify each returned feature against the requested point before its
+      // name or address is allowed into the UI. Nominatim can otherwise return
+      // a similarly named settlement whose representative point is far away.
+      const coarseMatch = verifiedResponse(coarse, lat, lng, MAX_COARSE_MATCH_DISTANCE_M);
+      const fineMatch = verifiedResponse(fine, lat, lng, MAX_FINE_MATCH_DISTANCE_M);
+      const matchedCoarse = coarseMatch.response;
+      const matchedFine = fineMatch.response;
+      const coordinateMatch = {
+        coarseDistanceM: coarseMatch.distanceM,
+        fineDistanceM: fineMatch.distanceM,
+        verified: Boolean(matchedCoarse || matchedFine),
+      };
+      const fallbackLabel = safeDescribeFallback || formatCoordinates(lat, lng);
+
+      if (!coordinateMatch.verified) {
+        return {
+          name: fallbackLabel,
+          address: {},
+          settlement: '',
+          displayName: fallbackLabel,
+          coarse: null,
+          fine: null,
+          coordinateMatch,
+          cached: false,
+        };
+      }
+
+      const labeled = labelFromReverse(matchedCoarse, matchedFine, {
         sanitize: opts.sanitize,
         describeFallback: safeDescribeFallback,
         fallback: safeDescribeFallback,
@@ -301,7 +399,7 @@ export async function reverseGeocode(lat, lng, opts = {}) {
         name = formatCoordinates(lat, lng);
       }
 
-      let displayName = fine?.display_name || coarse?.display_name || name;
+      let displayName = matchedFine?.display_name || matchedCoarse?.display_name || name;
       if (isOceanName(displayName) && isCoordinateOnLand(lat, lng)) {
         displayName = name;
       }
@@ -311,17 +409,21 @@ export async function reverseGeocode(lat, lng, opts = {}) {
         address: labeled.address || {},
         settlement: labeled.settlement || '',
         displayName,
-        coarse: coarse || null,
-        fine: fine || null,
+        coarse: matchedCoarse || null,
+        fine: matchedFine || null,
+        coordinateMatch,
         cached: false,
       };
 
-      if (coarse || fine) {
+      if (matchedCoarse || matchedFine) {
         persistGeocodeCache(key, {
           name: result.name,
           address: result.address,
           settlement: result.settlement,
           displayName: result.displayName,
+          queryLat: Number(lat),
+          queryLng: Number(lng),
+          coordinateMatch: result.coordinateMatch,
         }, lat, lng);
       }
 
@@ -335,6 +437,7 @@ export async function reverseGeocode(lat, lng, opts = {}) {
         displayName: fallbackLabel,
         coarse: null,
         fine: null,
+        coordinateMatch: { coarseDistanceM: null, fineDistanceM: null, verified: false },
         cached: false,
       };
     } finally {

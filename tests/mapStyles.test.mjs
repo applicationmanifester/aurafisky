@@ -94,21 +94,24 @@ describe("Map Modes & Terrain Styles", () => {
     expect(code).toContain("Loading Route & Weather Data");
   });
 
-  test("index.html only uses dropdown for map modes and removes mapStyleGrid cards", () => {
+  test("common map styles have quick buttons and the full dropdown remains available", () => {
     const fs = require("fs");
     const html = fs.readFileSync("index.html", "utf-8");
-    expect(html).not.toContain('id="mapStyleGrid"');
+    const styles = Array.from(html.matchAll(/data-map-style="([^"]+)" aria-pressed="false"/g), ([, style]) => style);
+    expect(styles).toEqual(["street", "hybrid", "terrain", "dark"]);
+    for (const style of styles) expect(html).toContain(`<option value="${style}">`);
     expect(html).toContain('id="mapModeSelectDropdown"');
   });
 
-  test("mapLayersFlyout does not contain duplicate upper Map Modes header and contains closeMapLayersBtn alongside Map Mode label", () => {
+  test("map layers dialog has a title, a labeled dropdown, and a close button", () => {
     const fs = require("fs");
     const html = fs.readFileSync("index.html", "utf-8");
     const flyoutMatch = html.match(/id="mapLayersFlyout"[\s\S]*?id="shortcutsModal"/);
     expect(flyoutMatch).not.toBeNull();
     const flyoutHtml = flyoutMatch[0].replace(/\s+/g, " ");
-    expect(flyoutHtml).not.toContain(">Map Modes<");
-    expect(flyoutHtml).toContain(">Map Mode<");
+    expect(flyoutHtml).toContain('role="dialog" aria-labelledby="mapLayersTitle"');
+    expect(flyoutHtml).toContain('id="mapLayersTitle"');
+    expect(flyoutHtml).toContain('for="mapModeSelectDropdown"');
     expect(flyoutHtml).toContain('id="closeMapLayersBtn"');
   });
 
@@ -184,6 +187,13 @@ describe("Map Modes & Terrain Styles", () => {
     const match = code.match(/function tempToColor[\s\S]*?\n  \}/);
     expect(match).not.toBeNull();
     const fn = new Function(`${match[0]}; return tempToColor;`)();
+
+    // These exact boundaries must match the temperature legend's hard color bands.
+    expect(fn(9.99)).toBe("rgb(29, 78, 216)");
+    expect(fn(10)).toBe("rgb(22, 163, 74)");
+    expect(fn(22)).toBe("rgb(234, 179, 8)");
+    expect(fn(28)).toBe("rgb(234, 88, 12)");
+    expect(fn(35)).toBe("rgb(220, 38, 38)");
 
     // Cold < 0°C should be in blue spectrum
     const cold = fn(-2);

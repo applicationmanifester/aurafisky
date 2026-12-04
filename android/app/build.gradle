@@ -7,8 +7,8 @@ android {
         applicationId "com.aurafisky.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 200800
-        versionName "20.8.0"
+        versionCode 200801
+        versionName "20.8.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

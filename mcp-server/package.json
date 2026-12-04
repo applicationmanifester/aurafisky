@@ -1,6 +1,6 @@
 {
   "name": "aurafisky-mcp-server",
-  "version": "20.8.0",
+  "version": "20.8.1",
   "description": "MCP Server for Aurafisky — weather, forecast, air quality, astronomy, location search",
   "type": "module",
   "main": "index.mjs",
